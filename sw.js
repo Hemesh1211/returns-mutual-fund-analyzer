@@ -1,0 +1,5 @@
+const CACHE="returns-shell-v2-1";
+const SHELL=["./","./index.html","./styles.css?v=separate-pages-20261014","./data.js?v=separate-pages-20261014","./amc-aum.js?v=separate-pages-20261014","./app.js?v=2","./js/format.js?v=2","./js/finance.js?v=2","./js/api.js?v=2","./js/research.js?v=2","./js/planning.js?v=2","./js/portfolio.js?v=2","./css/research.css?v=2","./js/pwa.js?v=2","./icon.svg","./manifest.webmanifest"];
+self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL))));
+self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith("returns-shell-")&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+self.addEventListener("fetch",e=>{if(e.request.method!=="GET"||new URL(e.request.url).origin!==self.location.origin||new URL(e.request.url).pathname.includes("/api/"))return;if(e.request.mode==="navigate"){e.respondWith(fetch(e.request).catch(()=>caches.match("./index.html")));return;}e.respondWith(caches.match(e.request).then(hit=>hit||fetch(e.request)));});

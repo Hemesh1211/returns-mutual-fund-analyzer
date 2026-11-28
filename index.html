@@ -2,6 +2,9 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
+  <meta name="theme-color" content="#101114">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Returns — Mutual fund research, comparison & planning</title>
   <meta name="description" content="Research Indian mutual funds with scheme comparison, category browsing, available NAV history, educational guides, and investment planning tools." />
@@ -9,6 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Source+Serif+4:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=separate-pages-20261014" />
+  <link rel="stylesheet" href="css/research.css?v=2" />
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -351,6 +355,16 @@
       <div class="section-header">
         <div><span class="home-eyebrow">SCHEME LOOKUP</span><h2 id="fundDetailsTitle" class="section-title">Fund details</h2><p class="section-subtitle">Search schemes in the current dataset. Open a result to see the available performance, fee, risk, holdings, and NAV fields.</p></div>
       </div>
+      <div class="research-panel" id="dataQualityPanel" aria-labelledby="qualityTitle">
+  <div class="research-head"><div><span class="research-kicker">DATA INTEGRITY</span><h3 id="qualityTitle">Research coverage</h3><p>Bundled figures are snapshots, not independently verified current disclosures.</p></div><a class="btn" href="https://www.amfiindia.com/" target="_blank" rel="noopener noreferrer">AMFI source ↗</a></div>
+  <div class="research-grid" id="qualityMetrics" aria-live="polite"></div>
+</div>
+<div class="research-panel" id="advancedResearch" aria-labelledby="advancedTitle">
+  <div class="research-head"><div><span class="research-kicker">ADVANCED ANALYTICS</span><h3 id="advancedTitle">Historical risk &amp; return lab</h3><p>Analyze declared NAV history for a specific scheme. No estimated missing data.</p></div></div>
+  <form id="researchForm" class="research-controls"><label>AMFI scheme code<input class="search-input" id="researchCode" inputmode="numeric" pattern="[0-9]{1,12}" required placeholder="e.g. 122639"></label><label>Risk-free annual rate (%)<input class="search-input" id="researchRiskFree" type="number" min="0" max="30" step="0.1" value="6" required></label><label>Benchmark scheme code (optional)<input class="search-input" id="researchBenchmarkCode" inputmode="numeric" pattern="[0-9]{1,12}" placeholder="Index fund or proxy"></label><button class="btn btn-primary" type="submit">Analyze history</button></form>
+  <p id="researchStatus" role="status">Choose a scheme code to begin.</p><div id="researchMetrics" class="research-grid"></div><div id="researchRolling" class="research-rolling"></div>
+  <p class="research-note">Metrics use NAV observations, not investor cash flows. Risk-free rate is a user assumption. Benchmark scheme is a user-selected proxy, not an official index. Past returns do not predict future results.</p><form class="research-xirr" id="researchXirrForm"><h4>Cash-flow XIRR</h4><label>One transaction per line (YYYY-MM-DD, amount in INR)<textarea id="researchFlows" required placeholder="2024-01-01, -10000&#10;2025-01-01, 11000"></textarea></label><button class="btn" type="submit">Calculate XIRR</button><p id="researchXirrResult" role="status"></p></form>
+</div>
       <label class="detail-search-label" for="detailFundSearch">Find a mutual fund scheme</label>
       <input id="detailFundSearch" class="search-input detail-search-input" type="search" autocomplete="off" placeholder="Search scheme, fund house, or category…" aria-label="Search fund details" />
       <div id="fundDetailsResults" class="fund-details-results" aria-live="polite"></div>
@@ -499,13 +513,19 @@
     </section>
 
     <!-- SECTION 3: Indian SIP, Step-Up SIP & LTCG Tax Calculator -->
-    <section id="sipCalculatorSection" class="app-page-section app-page-hidden data-app-page="tools">
+    <section id="extraPlanningSection" class="app-page-section app-page-hidden research-panel" data-app-page="tools">
+<div class="research-head"><div><span class="research-kicker">PLANNING</span><h3>Advanced calculators</h3><p>Illustrative assumptions only, before tax.</p></div></div>
+<form id="planningForm" class="research-controls"><label>Calculator<select name="mode" class="select-input"><option value="swp">SWP</option><option value="stp">STP</option><option value="inflation">Inflation</option><option value="fees">Expense impact</option><option value="retirement">Retirement / FI</option><option value="goal">Goal planning</option><option value="growth">Real growth</option></select></label><label>Starting amount (₹)<input name="amount" type="number" min="1" value="100000" required></label><label>Annual return (%)<input name="rate" type="number" min="-99" max="100" value="8" step="0.1" required></label><label>Years<input name="years" type="number" min="1" max="50" value="10" required></label><label>Inflation (%)<input name="inflation" type="number" min="0" max="100" value="5" step="0.1" required></label><label>Monthly withdrawal / transfer / expense (₹)<input name="withdrawal" type="number" min="0" value="5000" required></label><label>Fee / STP destination return / retirement withdrawal rate (%)<input name="fee" type="number" min="0" max="100" value="4" step="0.1" required></label><label>Future goal (₹)<input name="goal" type="number" min="0" value="1000000" required></label><button class="btn btn-primary">Calculate</button></form><div id="planningResults" class="research-grid" aria-live="polite"></div><p class="research-note">SWP withdrawals are capped by remaining assets. Retirement corpus is an illustrative withdrawal-rate estimate, not a guarantee. STP ignores taxes and exit loads.</p></section>
+<section id="portfolioSection" class="app-page-section app-page-hidden research-panel" data-app-page="tools"><div class="research-head"><div><span class="research-kicker">LOCAL PORTFOLIO</span><h3>Portfolio &amp; watchlist</h3><p>Stored on this browser only. Export a backup before clearing browser data.</p></div></div>
+<form id="portfolioForm" class="research-controls"><label>AMFI code<input name="code" pattern="[0-9]{1,12}" inputmode="numeric" required></label><label>Transaction date<input name="date" type="date" required></label><label>Type<select name="type" class="select-input"><option value="buy">Buy</option><option value="sell">Sell</option></select></label><label>Units<input name="units" type="number" min="0.0001" step="any" required></label><label>Transaction NAV (₹)<input name="nav" type="number" min="0.0001" step="any" required></label><button class="btn btn-primary">Save transaction</button></form>
+<div id="portfolioGrid" class="research-grid"></div><div class="research-controls"><button class="btn" id="portfolioRefresh">Refresh portfolio NAVs</button><button class="btn" id="portfolioExport">Export backup</button><button class="btn" id="portfolioCsv">Export CSV</button><button class="btn" id="portfolioPrint">Print / save PDF</button><label>Import backup<input type="file" accept=".json,application/json" id="portfolioImport"></label><button class="btn" id="portfolioClear">Clear local records</button></div><p id="portfolioStatus" role="status"></p><form id="portfolioWatchForm" class="research-controls"><label>Watchlist AMFI code<input name="code" pattern="[0-9]{1,12}" inputmode="numeric" required></label><button class="btn">Add to watchlist</button></form><ul id="portfolioWatchList"></ul><p class="research-note">Cost basis uses weighted-average cost for illustration, not tax reporting. NAVs must be refreshed before valuation.</p></section>
+<section id="sipCalculatorSection" class="app-page-section app-page-hidden data-app-page="tools">
       <div class="section-header">
         <div>
           <h2 class="section-title">Investment scenario planner</h2>
           <p class="section-subtitle">Explore illustrative SIP and lump-sum scenarios. Values use simplified assumptions and exclude taxes, charges, and market variability.</p>
         </div>
-        <span class="brand-badge" id="calcFundCagrBadge">25.6% CAGR</span>
+        <span class="brand-badge" id="calcFundCagrBadge">—</span>
       </div>
 
       <div class="calc-grid">
@@ -573,19 +593,19 @@
           <div class="calc-results-grid">
             <div class="result-box">
               <div class="stat-label">Total Principal Invested</div>
-              <div class="stat-value" id="calcInvestedVal">₹28.69 L</div>
+              <div class="stat-value" id="calcInvestedVal">—</div>
               <div style="font-size:0.75rem; color:var(--text-muted); margin-top:4px;">Your cumulative contribution</div>
             </div>
 
             <div class="result-box">
               <div class="stat-label">Est. Capital Gains</div>
-              <div class="stat-value" style="color: var(--accent-emerald);" id="calcGainsVal">+₹74.12 L</div>
+              <div class="stat-value" style="color: var(--accent-emerald);" id="calcGainsVal">—</div>
               <div style="font-size:0.75rem; color:var(--text-muted); margin-top:4px;">Power of compounding</div>
             </div>
 
             <div class="result-box highlight">
               <div class="stat-label">Estimated value before tax</div>
-              <div class="stat-value" id="calcTotalVal">₹1.03 Cr</div>
+              <div class="stat-value" id="calcTotalVal">—</div>
               <div style="font-size:0.75rem; color:var(--accent-emerald); margin-top:4px;">Zero distributor commission</div>
             </div>
 
@@ -601,7 +621,7 @@
               <div style="font-weight:700; font-size:0.9rem; color:var(--accent-emerald);">Illustrative plan-cost difference</div>
               <div style="font-size:0.78rem; color:var(--text-secondary);">Scenario estimate based on the plan-cost assumptions in this calculator</div>
             </div>
-            <div class="mono-num" style="font-size:1.35rem; color:var(--accent-emerald);" id="calcDirectSaved">₹6.42 L</div>
+            <div class="mono-num" style="font-size:1.35rem; color:var(--accent-emerald);" id="calcDirectSaved">—</div>
           </div>
         </div>
       </div>
@@ -1199,36 +1219,36 @@
           </div>
           <div class="form-group">
             <label class="form-label-row">Direct Expense Ratio (%)</label>
-            <input type="number" step="0.01" id="cfExpense" class="search-input" style="padding-left:12px;" value="0.55" required />
+            <input type="number" step="0.01" id="cfExpense" class="search-input" style="padding-left:12px;" required />
           </div>
           <div class="form-group">
             <label class="form-label-row">1 Year Return (%)</label>
-            <input type="number" step="0.1" id="cfY1" class="search-input" style="padding-left:12px;" value="34.5" required />
+            <input type="number" step="0.1" id="cfY1" class="search-input" style="padding-left:12px;" required />
           </div>
           <div class="form-group">
             <label class="form-label-row">3 Year CAGR (%)</label>
-            <input type="number" step="0.1" id="cfY3" class="search-input" style="padding-left:12px;" value="26.8" required />
+            <input type="number" step="0.1" id="cfY3" class="search-input" style="padding-left:12px;" required />
           </div>
           <div class="form-group">
             <label class="form-label-row">5 Year CAGR (%)</label>
-            <input type="number" step="0.1" id="cfY5" class="search-input" style="padding-left:12px;" value="28.4" required />
+            <input type="number" step="0.1" id="cfY5" class="search-input" style="padding-left:12px;" required />
           </div>
           <div class="form-group">
             <label class="form-label-row">10 Year CAGR (%)</label>
-            <input type="number" step="0.1" id="cfY10" class="search-input" style="padding-left:12px;" value="20.2" required />
+            <input type="number" step="0.1" id="cfY10" class="search-input" style="padding-left:12px;" required />
           </div>
           <div class="form-group">
             <label class="form-label-row">AUM (₹ Crores)</label>
-            <input type="number" id="cfAum" class="search-input" style="padding-left:12px;" value="12500" required />
+            <input type="number" id="cfAum" class="search-input" style="padding-left:12px;" required />
           </div>
           <div class="form-group">
             <label class="form-label-row">Alpha (%)</label>
-            <input type="number" step="0.1" id="cfAlpha" class="search-input" style="padding-left:12px;" value="4.8" required />
+            <input type="number" step="0.1" id="cfAlpha" class="search-input" style="padding-left:12px;" required />
           </div>
         </div>
         <div class="form-group">
           <label class="form-label-row">Top Stock Holdings (Comma separated)</label>
-          <input type="text" id="cfHoldings" class="search-input" style="padding-left:12px;" value="HDFC Bank, ICICI Bank, Reliance Industries, Infosys, L&amp;T" />
+          <input type="text" id="cfHoldings" class="search-input" style="padding-left:12px;" />
         </div>
         <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
           <button type="button" class="btn" onclick="closeAddCustomFundModal()">Cancel</button>
@@ -1295,6 +1315,13 @@
 
   <script src="data.js?v=separate-pages-20261014"></script>
   <script src="amc-aum.js?v=separate-pages-20261014"></script>
-  <script src="app.js?v=separate-pages-20261014"></script>
+  <script src="js/format.js?v=2"></script>
+  <script src="js/finance.js?v=2"></script>
+  <script src="js/api.js?v=2"></script>
+  <script src="app.js?v=2"></script>
+  <script src="js/research.js?v=2"></script>
+  <script src="js/planning.js?v=2"></script>
+  <script src="js/portfolio.js?v=2"></script>
+  <script src="js/pwa.js?v=2"></script>
 </body>
 </html>
