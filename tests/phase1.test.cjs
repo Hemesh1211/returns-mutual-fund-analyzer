@@ -2,14 +2,9 @@ const {test} = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
-const source = fs.readFileSync("app.js","utf8");
-const extract = name => {
-  const start = source.indexOf("function " + name + "(");
-  assert.ok(start >= 0, name);
-  return source.slice(start, source.indexOf("\n}", start) + 2);
-};
-const names = ["projectInvestment","computeWealthSeries","parseAmfiDateString","computeCagrFromNavHistory","escapeHtml"];
-const f = new Function(names.map(extract).join("\n") + ";return {" + names.join(",") + "};")();
+const context = vm.createContext({});
+for(const path of ["js/finance.js","js/format.js","js/research.js"]) vm.runInContext(fs.readFileSync(path,"utf8"),context);
+const f=context;
 test("zero, negative and positive projections", () => {
   assert.equal(f.projectInvestment({rate:0,years:2,amount:1000}).corpus,24000);
   assert.equal(f.projectInvestment({rate:0,years:2,amount:1000,stepUp:10}).corpus,25200);
@@ -37,4 +32,19 @@ test("catalog IDs and scheme codes are unique",()=>{
     const values=funds.map(f=>f[key]).filter(v=>v!=null&&v!=="").map(String);
     assert.equal(new Set(values).size,values.length,key);
   }
+});
+
+test("normalize NAV history and reject invalid rows",()=>{
+ const rows=f.normalizedNavHistory([{date:"01-01-2024",nav:"100"},{date:"02-01-2024",nav:"120"},{date:"02-01-2024",nav:"999"},{date:"31-02-2024",nav:"100"},{date:"03-01-2024",nav:"0"},{date:"01-01-2099",nav:"100"}]);
+ assert.equal(rows.length,2);assert.equal(rows[0].nav,"120");
+ assert.match(f.navFreshness({nav:100,navDate:"01-01-2024"},new Date("2024-01-10T00:00:00Z")),/Stale/);
+});
+test("research drawdown and return",()=>{
+ const stats=f.researchStats([{date:"01-01-2024",nav:"100"},{date:"01-02-2024",nav:"120"},{date:"01-03-2024",nav:"90"}]);
+ assert.ok(Math.abs(stats.drawdown+25)<1e-8);assert.ok(Math.abs(stats.absolute+10)<1e-8);
+ assert.equal(stats.volatility,null);assert.equal(stats.cagr,null);
+});
+test("XIRR conventional cash flows",()=>{
+ assert.ok(Math.abs(f.researchXirr([{date:"2023-01-01",amount:-1000},{date:"2024-01-01",amount:1100}])-10)<0.05);
+ assert.equal(f.researchXirr([{date:"2023-01-01",amount:1000},{date:"2024-01-01",amount:1100}]),null);
 });
