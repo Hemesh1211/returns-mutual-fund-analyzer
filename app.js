@@ -404,11 +404,11 @@ function renderFundsTable() {
               <span style="font-size:0.75rem; color:var(--accent-indigo);">↗</span>
             </span>
             <div class="fund-meta-row">
-              <span class="badge-cat">${fund.category}</span>
+              <span class="badge-cat">${escapeHtml(fund.category)}</span>
               <span class="stars" title="${fund.rating ?? "Not rated"} Star Rated">${starsStr}</span>
               <span class="mono-num">NAV: ₹${displayMetric(fund.nav, 2)}</span>
               ${fund.dayChange !== undefined ? `<span style="color:${fund.dayChange >= 0 ? 'var(--accent-emerald)' : 'var(--accent-rose)'}; font-weight:700; font-family:var(--font-mono);">(${fund.dayChange >= 0 ? '+' : ''}${Number(fund.dayChange).toFixed(2)}%)</span>` : ''}
-              ${fund.navDate ? `<span style="color:var(--text-muted); font-size:0.7rem;">[${fund.navDate}]</span>` : ''}
+              ${fund.navDate ? `<span style="color:var(--text-muted); font-size:0.7rem;">[${escapeHtml(fund.navDate)}]</span>` : ''}
             </div>
             <div style="font-size: 0.73rem; color: var(--text-muted);">
               Top Stocks: ${fund.holdings?.length ? fund.holdings.slice(0, 3).map(h => `${h.name} (${h.percent.toFixed(1)}%)`).join(", ") : ((fund.topHoldings || []).slice(0, 3).join(", ") || "Holdings not available")}
@@ -494,9 +494,9 @@ function renderFundsCards(funds, yrs) {
         <div>
           <div class="mobile-card-header">
             <div>
-              <span class="badge-cat">${fund.category} • ${fund.plan}</span>
+              <span class="badge-cat">${escapeHtml(fund.category)} • ${escapeHtml(fund.plan)}</span>
               <div class="mobile-fund-name" onclick="openFundModal('${fund.id}')" style="margin-top:4px;">
-                ${fund.name} <span style="font-size:0.75rem; color:var(--accent-indigo);">↗</span>
+                ${escapeHtml(fund.name)} <span style="font-size:0.75rem; color:var(--accent-indigo);">↗</span>
               </div>
             </div>
             <div style="text-align:right;">
@@ -508,8 +508,8 @@ function renderFundsCards(funds, yrs) {
             </div>
           </div>
           <div class="mobile-card-meta">
-            <span>AMC: <strong>${fund.amc}</strong></span>
-            ${fund.navDate ? `<span>[${fund.navDate}]</span>` : ''}
+            <span>AMC: <strong>${escapeHtml(fund.amc)}</strong></span>
+            ${fund.navDate ? `<span>[${escapeHtml(fund.navDate)}]</span>` : ''}
           </div>
         </div>
 
@@ -771,7 +771,7 @@ function renderCompareSelectorSlots() {
     quickSelect.innerHTML = `
       <option value="">＋ Add / Select Mutual Fund to Compare (${availableFunds.length} available)...</option>
       ${availableFunds.map(f => `
-        <option value="${f.id}">${f.name} — ${f.category} (5Y: ${displayMetric(f.returns?.y5, 1, "%")})</option>
+        <option value="${f.id}">${escapeHtml(f.name)} — ${escapeHtml(f.category)} (5Y: ${displayMetric(f.returns?.y5, 1, "%")})</option>
       `).join("")}
     `;
   }
@@ -919,21 +919,22 @@ window.submitCustomFund = function(event) {
     amc: amc,
     category: category,
     plan: "Direct - Growth",
-    rating: 5,
-    risk: "Very High",
-    nav: 105.50,
+    dataStatus: "custom",
+    rating: null,
+    risk: null,
+    nav: null,
     aumCr: aumCr,
     expenseRatio: expenseRatio,
-    regularExpenseRatio: +(expenseRatio + 0.85).toFixed(2),
-    exitLoad: "1% < 365 days",
-    minSip: 500,
-    manager: "Fund Management Team",
-    benchmark: "NIFTY 500 TRI",
-    returns: { y1, y3, y5, y10, inception: y5 },
-    benchmarkReturns: { y1: 24.1, y3: 18.6, y5: 20.5, y10: 15.5 },
-    metrics: { alpha: alpha, beta: 0.89, sharpe: 1.52, sortino: 2.18, stdDev: 13.5 },
-    topHoldings: topHoldings.length ? topHoldings : ["HDFC Bank", "ICICI Bank", "Reliance Industries", "Infosys"],
-    sectors: { Financials: 32, Technology: 18, Industrials: 18, Consumer: 16, Energy: 10, Others: 6 }
+    regularExpenseRatio: null,
+    exitLoad: null,
+    minSip: null,
+    manager: null,
+    benchmark: null,
+    returns: { y1, y3, y5, y10, inception: null },
+    benchmarkReturns: {},
+    metrics: { alpha },
+    topHoldings,
+    sectors: {}
   };
 
   window.MUTUAL_FUNDS.unshift(newFund);
@@ -948,7 +949,7 @@ window.submitCustomFund = function(event) {
   const calcFundSelect = document.getElementById("calcFundSelect");
   if (calcFundSelect) {
     calcFundSelect.innerHTML = window.MUTUAL_FUNDS.map(f =>
-      `<option value="${f.id}">${f.name} (${displayMetric(f.returns?.y5, 1, "%")} 5Y CAGR)</option>`
+      `<option value="${f.id}">${escapeHtml(f.name)} (${displayMetric(f.returns?.y5, 1, "%")} 5Y CAGR)</option>`
     ).join("");
   }
 
@@ -1060,7 +1061,7 @@ function renderComparisonMatrix(funds) {
         ${funds.map((f, idx) => `
           <th>
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-              <span style="color: ${CHART_COLORS[idx % CHART_COLORS.length]}; font-size: 0.95rem;">${f.name}</span>
+              <span style="color: ${CHART_COLORS[idx % CHART_COLORS.length]}; font-size: 0.95rem;">${escapeHtml(f.name)}</span>
               <button onclick="toggleCompare('${f.id}')" style="background:transparent; border:none; color:var(--text-muted); cursor:pointer; font-size:0.9rem;" title="Remove">✕</button>
             </div>
             <div style="font-size: 0.73rem; color: var(--text-secondary); font-weight: 500; margin-top: 3px;">
@@ -1190,7 +1191,7 @@ function runCalculator() {
   document.getElementById("calcPostTaxVal").textContent = "See current tax rules";
   document.getElementById("calcLtcgNote").textContent = "Tax depends on current law, fund type, holding period and individual circumstances.";
   document.getElementById("calcDirectSaved").textContent = formatIndianCompact(directCommissionSaved);
-  document.getElementById("calcFundCagrBadge").textContent = `${cagr.toFixed(1)}% CAGR (${fund.shortName})`;
+  document.getElementById("calcFundCagrBadge").textContent = `${cagr.toFixed(1)}% ${fund.dataStatus === "custom" ? "user assumption" : "historical CAGR"} (${fund.shortName})`;
 }
 
 // ============================================================================
@@ -1232,9 +1233,14 @@ window.openFundModal = function(fundId) {
   const content = document.getElementById("fundModalContent");
   if (!modal || !content) return;
 
+  if (fund.dataStatus === "custom") {
+    content.innerHTML = `<div class="modal-header-row"><div><h2>${escapeHtml(fund.name)}</h2><p>Custom scenario — user-entered, not verified financial data.</p></div><button class="btn" onclick="closeFundModal()">✕</button></div><div class="modal-cagr-grid">${["y1","y3","y5","y10"].map(key => `<div class="modal-cagr-card">${key.toUpperCase()}: ${displayMetric(fund.returns[key], 1, "%")}</div>`).join("")}</div>`;
+    modal.classList.add("active");
+    return;
+  }
   if (fund.dataStatus) {
     const returns = ["y1", "y3", "y5", "y10"].map((key, i) => `<div class="modal-cagr-card"><div class="cagr-lbl">${["1 Year", "3 Year", "5 Year", "10 Year"][i]}</div><div class="cagr-val">${displayMetric(fund.returns?.[key], 1, "%")}</div></div>`).join("");
-    content.innerHTML = `<div class="modal-header-row"><div><span class="badge-cat">${fund.category} • ${fund.plan}</span><h2 class="modal-scheme-title">${fund.name}</h2><div class="modal-scheme-sub">${fund.amc} • AMFI scheme ${fund.amfiCode}</div></div><button class="btn" onclick="closeFundModal()">✕</button></div><section class="modal-hero-nav-card"><div><div>Latest NAV</div><strong>₹${displayMetric(fund.nav, 4)}</strong><div>${fund.navDate || "Syncing NAV"}</div></div><div><div>Risk</div><strong>Check the scheme’s current riskometer</strong></div></section><h3>Trailing returns</h3><div class="modal-cagr-grid">${returns}</div><p class="home-data-note">${fund.returns?.y1 != null || fund.returns?.y3 != null || fund.returns?.y5 != null ? "Returns are calculated from the available NAV history." : "Historical returns, expense ratios, AUM, holdings, manager, and benchmark-relative risk metrics are not included until verified. Refer to the fund house’s latest scheme documents."} Current NAV is from the AMFI catalog. Figures can change.</p><div class="modal-action-row"><button id="load-history-${fund.id}" class="btn" onclick="loadFundHistory('${fund.id}')">${fund.returns?.y1 != null || fund.returns?.y3 != null || fund.returns?.y5 != null ? "Refresh NAV history" : "Load NAV history"}</button><button class="compare-toggle-btn ${STATE.compareIds.includes(fund.id) ? "added" : ""}" onclick="toggleCompare('${fund.id}')">${STATE.compareIds.includes(fund.id) ? "✓ Comparing" : "+ Compare"}</button></div>`;
+    content.innerHTML = `<div class="modal-header-row"><div><span class="badge-cat">${escapeHtml(fund.category)} • ${escapeHtml(fund.plan)}</span><h2 class="modal-scheme-title">${escapeHtml(fund.name)}</h2><div class="modal-scheme-sub">${escapeHtml(fund.amc)} • AMFI scheme ${fund.amfiCode}</div></div><button class="btn" onclick="closeFundModal()">✕</button></div><section class="modal-hero-nav-card"><div><div>Latest NAV</div><strong>₹${displayMetric(fund.nav, 4)}</strong><div>${fund.navDate || "Syncing NAV"}</div></div><div><div>Risk</div><strong>Check the scheme’s current riskometer</strong></div></section><h3>Trailing returns</h3><div class="modal-cagr-grid">${returns}</div><p class="home-data-note">${fund.returns?.y1 != null || fund.returns?.y3 != null || fund.returns?.y5 != null ? "Returns are calculated from the available NAV history." : "Historical returns, expense ratios, AUM, holdings, manager, and benchmark-relative risk metrics are not included until verified. Refer to the fund house’s latest scheme documents."} Current NAV is from the AMFI catalog. Figures can change.</p><div class="modal-action-row"><button id="load-history-${fund.id}" class="btn" onclick="loadFundHistory('${fund.id}')">${fund.returns?.y1 != null || fund.returns?.y3 != null || fund.returns?.y5 != null ? "Refresh NAV history" : "Load NAV history"}</button><button class="compare-toggle-btn ${STATE.compareIds.includes(fund.id) ? "added" : ""}" onclick="toggleCompare('${fund.id}')">${STATE.compareIds.includes(fund.id) ? "✓ Comparing" : "+ Compare"}</button></div>`;
     modal.classList.add("active");
     return;
   }
@@ -1286,7 +1292,7 @@ window.openFundModal = function(fundId) {
           <span class="brand-badge" style="background:rgba(232,176,74,0.15); color:var(--accent-indigo); border-color:rgba(232,176,74,0.3); font-weight:700;">
             ${fund.amc}
           </span>
-          <span class="badge-cat">${fund.category} • ${fund.plan}</span>
+          <span class="badge-cat">${escapeHtml(fund.category)} • ${escapeHtml(fund.plan)}</span>
           <span class="stars" style="color:var(--accent-amber); font-size:1rem;" title="${fund.rating} Star Rating">${starsStr}</span>
           <span style="font-size:0.75rem; font-weight:700; padding:2px 8px; border-radius:999px; background:rgba(244,63,94,0.12); color:var(--accent-rose); border:1px solid rgba(244,63,94,0.25);">
             ⚠️ ${fund.risk || "Riskometer unavailable"} Risk
@@ -1295,7 +1301,7 @@ window.openFundModal = function(fundId) {
             AMFI #${amfiCode} 📋
           </span>
         </div>
-        <h2 class="modal-scheme-title">${fund.name}</h2>
+        <h2 class="modal-scheme-title">${escapeHtml(fund.name)}</h2>
         <div class="modal-scheme-sub">
           Fund Manager: <strong style="color:var(--text-primary);">${fund.manager || "Not provided"}</strong> • Benchmark: <strong style="color:var(--accent-cyan);">${fund.benchmark || "Not provided"}</strong>
         </div>
@@ -1674,11 +1680,11 @@ window.renderFundHousesDirectory = function(filterHouseId = "all") {
                 <div class="amc-fund-top-row">
                   <div>
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                      <span class="badge-cat">${fund.category} • ${fund.plan}</span>
+                      <span class="badge-cat">${escapeHtml(fund.category)} • ${escapeHtml(fund.plan)}</span>
                       <span class="stars">${starsStr}</span>
                     </div>
                     <h4 class="amc-fund-title" onclick="openFundModal('${fund.id}')" title="Click for deep-dive analysis">
-                      ${fund.name} <span style="font-size:0.8rem; color:var(--accent-indigo);">↗</span>
+                      ${escapeHtml(fund.name)} <span style="font-size:0.8rem; color:var(--accent-indigo);">↗</span>
                     </h4>
                     <div style="font-size:0.78rem; color:var(--text-muted); margin-top:2px;">
                       Fund Manager: <strong>${fund.manager || "Not provided"}</strong> • Benchmark: <strong>${fund.benchmark || "Not provided"}</strong>
@@ -1938,7 +1944,7 @@ window.toggleAmcAllSchemesDrawer = async function(houseId, query) {
     if (!Array.isArray(list) || list.length === 0) {
       drawer.innerHTML = `
         <div style="text-align:center; padding:20px; color:var(--text-muted);">
-          No external AMFI schemes returned for "${query}". Try searching in the Global Explorer below.
+          No external AMFI schemes returned for "${escapeHtml(query)}". Try searching in the Global Explorer below.
         </div>
       `;
       return;
@@ -2119,7 +2125,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const calcFundSelect = document.getElementById("calcFundSelect");
   if (calcFundSelect) {
     calcFundSelect.innerHTML = window.MUTUAL_FUNDS.map(f =>
-      `<option value="${f.id}">${f.name} (${displayMetric(f.returns?.y5, 1, "%")} 5Y CAGR)</option>`
+      `<option value="${f.id}">${escapeHtml(f.name)} (${displayMetric(f.returns?.y5, 1, "%")} 5Y CAGR)</option>`
     ).join("");
     calcFundSelect.value = STATE.calc.fundId;
     calcFundSelect.addEventListener("change", e => {
@@ -2414,7 +2420,7 @@ function computeCagrFromNavHistory(navArray, targetYears) {
   if (!Array.isArray(navArray) || navArray.length < 2) return null;
   const latestNav = parseFloat(navArray[0].nav);
   const latestDate = parseAmfiDateString(navArray[0].date);
-  if (!latestNav || !latestDate) return null;
+  if (!Number.isFinite(latestNav) || latestNav <= 0 || !latestDate || !Number.isFinite(latestDate.getTime())) return null;
 
   const targetTime = latestDate.getTime() - targetYears * 365.25 * 24 * 3600 * 1000;
   let closestEntry = null;
@@ -2422,7 +2428,7 @@ function computeCagrFromNavHistory(navArray, targetYears) {
 
   for (let i = 1; i < navArray.length; i++) {
     const d = parseAmfiDateString(navArray[i].date);
-    if (!d) continue;
+    if (!d || !Number.isFinite(d.getTime()) || !(Number(navArray[i].nav) > 0)) continue;
     const diff = Math.abs(d.getTime() - targetTime);
     if (diff < minDiff) {
       minDiff = diff;
@@ -2441,7 +2447,7 @@ function computeCagrFromNavHistory(navArray, targetYears) {
   if (actualYears < 0.5) return null;
 
   const cagr = (Math.pow(latestNav / closestEntry.nav, 1 / actualYears) - 1) * 100;
-  return +cagr.toFixed(1);
+  return Number.isFinite(cagr) ? +cagr.toFixed(1) : null;
 }
 
 window.syncAllAmfiFunds = async function(forceRefresh = false) {
@@ -3032,7 +3038,7 @@ window.handleGlobalMfapiSearch = function(query) {
           container.innerHTML = `
             <div style="grid-column: 1/-1; text-align:center; padding: 40px 20px; background:var(--bg-card); border-radius:var(--radius-md); border:1px solid var(--border-color);">
               <div style="font-size:2rem; margin-bottom:8px;">🔍</div>
-              <div style="font-weight:700; color:var(--text-primary); font-size:1.1rem;">No mutual funds found for "${q}"</div>
+              <div style="font-weight:700; color:var(--text-primary); font-size:1.1rem;">No mutual funds found for "${escapeHtml(q)}"</div>
               <div style="color:var(--text-secondary); font-size:0.85rem; margin-top:4px;">Try searching by AMC (e.g. HDFC, Invesco, Parag Parikh, SBI) or category (e.g. Small Cap, Mid Cap).</div>
             </div>`;
         }
@@ -3665,7 +3671,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const savedFunds = JSON.parse(localStorage.getItem("imported_mfapi_funds") || "[]");
     if (Array.isArray(savedFunds) && savedFunds.length > 0) {
       savedFunds.forEach(saved => {
-        if (!window.MUTUAL_FUNDS.some(f => f.id === saved.id || f.amfiCode === saved.amfiCode)) {
+        if (saved.dataStatus === "mfapi" && /^\d+$/.test(String(saved.amfiCode)) && saved.id === "amfi-" + saved.amfiCode && !window.MUTUAL_FUNDS.some(f => f.id === saved.id || f.amfiCode === saved.amfiCode)) {
           window.MUTUAL_FUNDS.unshift(saved);
         }
       });
