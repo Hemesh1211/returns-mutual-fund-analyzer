@@ -12,7 +12,6 @@ A colourful, responsive mutual-fund dashboard built with **HTML, CSS, and JavaSc
 ![CSS3](https://img.shields.io/badge/CSS3-Design-1572B6?style=for-the-badge&logo=css3&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-Interactions-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
 ![GitHub Pages](https://img.shields.io/badge/Deploy-GitHub%20Pages-222222?style=for-the-badge&logo=githubpages&logoColor=white)
-![License](https://img.shields.io/badge/License-MIT-2EA44F?style=for-the-badge)
 
 </div>
 
@@ -69,9 +68,7 @@ returns-mutual-fund-analyzer/
 ├── app.js           # ⚡ UI interactions and calculations
 ├── data.js          # 🗃️ Sample data and fund metadata
 ├── README.md        # 📘 Project overview and instructions
-├── DEPLOYMENT.md    # 🚀 Free deployment guide
-├── LICENSE          # ⚖️ MIT License
-└── .gitignore       # 🧹 Files Git should ignore
+└── amc-aum.js      # Fund house AUM snapshots
 ```
 
 ---
@@ -83,7 +80,7 @@ returns-mutual-fund-analyzer/
 Download this repository as a ZIP, or clone it:
 
 ```bash
-git clone https://github.com/YOUR-GITHUB-USERNAME/returns-mutual-fund-analyzer.git
+git clone https://github.com/Hemesh1211/returns-mutual-fund-analyzer.git
 ```
 
 ### 2️⃣ Open the folder
@@ -97,7 +94,7 @@ Open the project folder in **Visual Studio Code**.
 
 ### 4️⃣ Keep the files together
 
-Make sure `index.html`, `styles.css`, `data.js`, and `app.js` remain in the same folder.
+Keep `index.html`, `styles.css`, `data.js`, `amc-aum.js`, and `app.js` in the same folder. NAV history can be saved locally using IndexedDB and exported as CSV.
 
 > 💡 Some lookup features and remote fonts need an internet connection. Static parts of the interface may still display offline, but API-backed features may not work.
 
@@ -106,13 +103,13 @@ Make sure `index.html`, `styles.css`, `data.js`, and `app.js` remain in the same
 
 <div align="center">
 
-### 🔗 `https://YOUR-GITHUB-USERNAME.github.io/returns-mutual-fund-analyzer/`
+### 🔗 `https://Hemesh1211.github.io/returns-mutual-fund-analyzer/`
 
 </div>
 
-Replace `YOUR-GITHUB-USERNAME` with your GitHub username.
+GitHub Pages deployment must be enabled before this URL is available.
 
-📖 **Need detailed instructions?** Open [`DEPLOYMENT.md`](DEPLOYMENT.md).
+Enable GitHub Pages under Settings → Pages, then select the production branch and root folder.
 
 ---
 
@@ -146,7 +143,7 @@ This project is useful for practising:
 
 ## 📄 License
 
-Released under the **MIT License**. See [`LICENSE`](LICENSE) for details.
+No standalone license file is currently present; reuse permissions have not been established.
 
 ---
 
