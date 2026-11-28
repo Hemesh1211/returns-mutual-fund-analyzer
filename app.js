@@ -36,7 +36,7 @@ const APP_PAGE_SECTIONS = {
   categories: ["explorerSection", "fundHousesSection", "allIndianFundsSection"],
   compare: ["comparisonStudioSection"],
   details: ["fundDetailsSection"],
-  tools: ["toolsSection", "sipCalculatorSection", "navHistorySection"],
+  tools: ["toolsSection", "sipCalculatorSection", "navHistorySection", "extraPlanningSection", "portfolioSection"],
   learn: ["marketNewsSection", "guideSection"]
 };
 let navHistoryDb = null;
