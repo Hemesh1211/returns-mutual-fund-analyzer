@@ -16,7 +16,8 @@ async function mfapiFetch(url) {
           error.retryable = response.status >= 500 || response.status === 429;
           throw error;
         }
-        const data = await response.json();
+        let data = await response.json();
+        if (Array.isArray(data)) data = data.filter(item => item && /^\d{1,12}$/.test(String(item.schemeCode)) && typeof item.schemeName === "string");
         return { ok: true, status: response.status, json: async () => JSON.parse(JSON.stringify(data)) };
       } catch (error) {
         if (attempt || error.retryable === false) throw error;
@@ -26,6 +27,11 @@ async function mfapiFetch(url) {
   })();
   mfapiPending.set(url, request);
   try { return await request; } finally { mfapiPending.delete(url); }
+}
+function csvCell(value) {
+  let str = String(value ?? "");
+  if (typeof value === "string" && /^[\s]*[=+\-@\t\r\n]/.test(str)) str = "\x27" + str;
+  return "\x22" + str.replaceAll("\x22", "\x22\x22") + "\x22";
 }
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
@@ -399,7 +405,7 @@ function renderFundsTable() {
         <td>
           <div class="fund-info-cell">
             <span class="fund-title-link" onclick="openFundModal('${fund.id}')">
-              ${fund.name}
+              ${escapeHtml(fund.name)}
               <span style="font-size:0.75rem; color:var(--accent-indigo);">↗</span>
             </span>
             <div class="fund-meta-row">
@@ -410,7 +416,7 @@ function renderFundsTable() {
               ${fund.navDate ? `<span style="color:var(--text-muted); font-size:0.7rem;">[${escapeHtml(fund.navDate)}]</span>` : ''}
             </div>
             <div style="font-size: 0.73rem; color: var(--text-muted);">
-              Top Stocks: ${fund.holdings?.length ? fund.holdings.slice(0, 3).map(h => `${h.name} (${h.percent.toFixed(1)}%)`).join(", ") : ((fund.topHoldings || []).slice(0, 3).map(escapeHtml).join(", ") || "Holdings not available")}
+              Top Stocks: ${fund.holdings?.length ? fund.holdings.slice(0, 3).map(h => `${escapeHtml(h.name)} (${h.percent.toFixed(1)}%)`).join(", ") : ((fund.topHoldings || []).slice(0, 3).map(escapeHtml).join(", ") || "Holdings not available")}
             </div>
           </div>
         </td>
@@ -557,7 +563,7 @@ function renderFundsCards(funds, yrs) {
             <tbody>
               ${(fund.holdings || []).map((h, i) => `
                 <tr style="border-bottom:1px solid rgba(255,255,255,0.04);">
-                  <td style="padding:4px 0; font-weight:600; color:var(--text-primary);">${i+1}. ${h.name}</td>
+                  <td style="padding:4px 0; font-weight:600; color:var(--text-primary);">${i+1}. ${escapeHtml(h.name)}</td>
                   <td class="mono-num" style="padding:4px 0; text-align:right; font-weight:700; color:${h.sector.includes('Cash') ? 'var(--text-muted)' : 'var(--accent-emerald)'};">${h.percent.toFixed(2)}%</td>
                 </tr>
               `).join("")}
@@ -748,7 +754,7 @@ function drawComparisonChart(comparedFunds) {
       return `
         <div class="legend-item">
           <span class="legend-dot" style="background: ${s.color};"></span>
-          <span>${s.name} (${s.cagr}% assumption):</span>
+          <span>${escapeHtml(s.name)} (${s.cagr}% assumption):</span>
           <strong class="mono-num" style="color: ${s.color};">${formatIndianCompact(finalAmt)}</strong>
         </div>
       `;
@@ -795,7 +801,7 @@ function renderCompareSelectorSlots() {
             <select class="select-input" style="padding: 7px 10px; font-size: 0.83rem; font-weight: 600;" onchange="changeSlotFund(${i}, this.value)">
               ${window.MUTUAL_FUNDS.map(opt => `
                 <option value="${opt.id}" ${opt.id === fund.id ? "selected" : ""} ${STATE.compareIds.includes(opt.id) && opt.id !== fund.id ? "disabled" : ""}>
-                  ${opt.name} (${displayMetric(opt.returns?.y5, 1, "%")} 5Y)
+                  ${escapeHtml(opt.name)} (${displayMetric(opt.returns?.y5, 1, "%")} 5Y)
                 </option>
               `).join("")}
             </select>
@@ -823,7 +829,7 @@ function renderCompareSelectorSlots() {
             <select class="select-input" style="padding: 8px 10px; font-size: 0.83rem;" onchange="changeSlotFund(${i}, this.value)">
               <option value="">Choose a Mutual Fund...</option>
               ${available.map(opt => `
-                <option value="${opt.id}">${opt.name} [${opt.category} • ${displayMetric(opt.returns?.y5, 1, "%")}]</option>
+                <option value="${opt.id}">${escapeHtml(opt.name)} [${escapeHtml(opt.category)} • ${displayMetric(opt.returns?.y5, 1, "%")}]</option>
               `).join("")}
             </select>
           </div>
@@ -977,13 +983,13 @@ function renderOverlapAnalysis(funds) {
   }
 
   // Count how many compared funds hold each stock
-  const stockMap = {};
+  const stockMap = Object.create(null);
   if (funds.some(f => !(f.topHoldings || []).length)) {
     container.innerHTML = `<p style="color: var(--text-secondary);">Portfolio holdings are not available for every selected scheme, so overlap cannot be calculated.</p>`;
     return;
   }
   funds.forEach(f => {
-    (f.topHoldings || []).forEach(stock => {
+    [...new Set(f.topHoldings || [])].forEach(stock => {
       if (!stockMap[stock]) stockMap[stock] = [];
       stockMap[stock].push(f.shortName);
     });
@@ -994,8 +1000,10 @@ function renderOverlapAnalysis(funds) {
   for (let i = 0; i < funds.length; i++) {
     for (let j = i + 1; j < funds.length; j++) {
       const setA = new Set(funds[i].topHoldings || []);
-      const common = (funds[j].topHoldings || []).filter(s => setA.has(s));
-      const pct = Math.round((common.length / 8) * 100);
+      const setB = new Set(funds[j].topHoldings || []);
+      const common = [...setB].filter(s => setA.has(s));
+      const union = new Set([...setA, ...setB]);
+      const pct = Math.round((common.length / union.size) * 100);
       pairOverlaps.push({
         pair: `${funds[i].shortName} vs ${funds[j].shortName}`,
         pct,
@@ -1008,11 +1016,11 @@ function renderOverlapAnalysis(funds) {
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 14px;">
       ${pairOverlaps.map(p => `
         <div style="background: var(--bg-secondary); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px;">
-          <div style="font-size: 0.76rem; color: var(--text-secondary);">${p.pair}</div>
+          <div style="font-size: 0.76rem; color: var(--text-secondary);">${escapeHtml(p.pair)}</div>
           <div class="mono-num" style="font-size: 1.2rem; color: ${p.pct > 45 ? 'var(--accent-amber)' : 'var(--accent-emerald)'}; margin-top: 4px;">
             ${p.pct}% Top-Holding Overlap
           </div>
-          <div style="font-size: 0.74rem; color: var(--text-muted);">${p.commonCount} of top 8 stocks in common</div>
+          <div style="font-size: 0.74rem; color: var(--text-muted);">${p.commonCount} listed holdings in common (intersection / union)</div>
         </div>
       `).join("")}
     </div>
@@ -1023,10 +1031,10 @@ function renderOverlapAnalysis(funds) {
       ${sharedStocks.length > 0
         ? sharedStocks.map(([stock, holders]) => `
             <span class="shared-stock-tag">
-              ${stock} <small style="opacity:0.8;">(${holders.length}/${funds.length} funds)</small>
+              ${escapeHtml(stock)} <small style="opacity:0.8;">(${holders.length}/${funds.length} funds)</small>
             </span>
           `).join("")
-        : `<span style="font-size: 0.85rem; color: var(--accent-emerald);">0% Overlap in Top 8 Holdings — Excellent Portfolio Diversification!</span>`
+        : `<span style="font-size: 0.85rem; color: var(--accent-emerald);">No common listed holdings; this does not establish diversification.</span>`
       }
     </div>
   `;
@@ -1130,7 +1138,7 @@ function renderComparisonMatrix(funds) {
       </tr>
       <tr>
         <td>Top 5 Equity Holdings</td>
-        ${funds.map(f => `<td style="font-size: 0.8rem; color: var(--text-secondary); line-height: 1.45;">${(f.topHoldings || []).slice(0, 5).join(" • ") || "Not available"}</td>`).join("")}
+        ${funds.map(f => `<td style="font-size: 0.8rem; color: var(--text-secondary); line-height: 1.45;">${(f.topHoldings || []).slice(0, 5).map(escapeHtml).join(" • ") || "Not available"}</td>`).join("")}
       </tr>
     </tbody>
   `;
@@ -1218,13 +1226,13 @@ window.openFundModal = function(fundId) {
 
   if (fund.dataStatus === "custom") {
     content.innerHTML = `<div class="modal-header-row"><div><h2>${escapeHtml(fund.name)}</h2><p>Custom scenario — user-entered, not verified financial data.</p></div><button class="btn" onclick="closeFundModal()">✕</button></div><div class="modal-cagr-grid">${["y1","y3","y5","y10"].map(key => `<div class="modal-cagr-card">${key.toUpperCase()}: ${displayMetric(fund.returns[key], 1, "%")}</div>`).join("")}</div>`;
-    modal.classList.add("active");
+    modal.classList.add("open");
     return;
   }
   if (fund.dataStatus) {
     const returns = ["y1", "y3", "y5", "y10"].map((key, i) => `<div class="modal-cagr-card"><div class="cagr-lbl">${["1 Year", "3 Year", "5 Year", "10 Year"][i]}</div><div class="cagr-val">${displayMetric(fund.returns?.[key], 1, "%")}</div></div>`).join("");
     content.innerHTML = `<div class="modal-header-row"><div><span class="badge-cat">${escapeHtml(fund.category)} • ${escapeHtml(fund.plan)}</span><h2 class="modal-scheme-title">${escapeHtml(fund.name)}</h2><div class="modal-scheme-sub">${escapeHtml(fund.amc)} • AMFI scheme ${fund.amfiCode}</div></div><button class="btn" onclick="closeFundModal()">✕</button></div><section class="modal-hero-nav-card"><div><div>Latest NAV</div><strong>₹${displayMetric(fund.nav, 4)}</strong><div>${escapeHtml(fund.navDate || "Syncing NAV")}</div></div><div><div>Risk</div><strong>Check the scheme’s current riskometer</strong></div></section><h3>Trailing returns</h3><div class="modal-cagr-grid">${returns}</div><p class="home-data-note">${fund.returns?.y1 != null || fund.returns?.y3 != null || fund.returns?.y5 != null ? "Returns are calculated from the available NAV history." : "Historical returns, expense ratios, AUM, holdings, manager, and benchmark-relative risk metrics are not included until verified. Refer to the fund house’s latest scheme documents."} Current NAV is from the AMFI catalog. Figures can change.</p><div class="modal-action-row"><button id="load-history-${fund.id}" class="btn" onclick="loadFundHistory('${fund.id}')">${fund.returns?.y1 != null || fund.returns?.y3 != null || fund.returns?.y5 != null ? "Refresh NAV history" : "Load NAV history"}</button><button class="compare-toggle-btn ${STATE.compareIds.includes(fund.id) ? "added" : ""}" onclick="toggleCompare('${fund.id}')">${STATE.compareIds.includes(fund.id) ? "✓ Comparing" : "+ Compare"}</button></div>`;
-    modal.classList.add("active");
+    modal.classList.add("open");
     return;
   }
 
@@ -1475,7 +1483,7 @@ window.openFundModal = function(fundId) {
                 <tr style="border-bottom:1px solid rgba(255,255,255,0.04);">
                   <td class="mono-num" style="padding:8px 10px; font-size:0.74rem; color:var(--text-muted);">${i + 1}</td>
                   <td style="padding:8px 10px; font-size:0.82rem; font-weight:700; color:var(--text-primary);">
-                    ${h.name}
+                    ${escapeHtml(h.name)}
                     <div style="font-size:0.68rem; color:var(--text-muted); font-weight:normal;">${h.sector}</div>
                   </td>
                   <td class="mono-num" style="padding:8px 10px; text-align:right; font-weight:800; font-size:0.84rem; color:${h.sector.includes('Cash') ? 'var(--text-muted)' : 'var(--accent-emerald)'};">
@@ -1557,13 +1565,13 @@ window.exportComparisonCSV = function() {
 
   const headers = ["Fund Name", "Category", "1Y CAGR (%)", "3Y CAGR (%)", "5Y CAGR (%)", "10Y CAGR (%)", "Alpha (%)", "Sharpe Ratio", "Expense Ratio (%)", "AUM (Cr)"];
   const rows = comparedFunds.map(f => [
-    `"${f.name}"`, f.category, f.returns?.y1, f.returns?.y3, f.returns?.y5, f.returns?.y10,
+    f.name, f.category, f.returns?.y1, f.returns?.y3, f.returns?.y5, f.returns?.y10,
     f.metrics?.alpha, f.metrics?.sharpe, f.expenseRatio, f.aumCr
   ]);
 
-  const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
+  const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(r => r.map(csvCell).join(","))].join("\n");
   const link = document.createElement("a");
-  link.setAttribute("href", encodeURI(csvContent));
+  link.setAttribute("href", "data:text/csv;charset=utf-8," + encodeURIComponent(csvContent.slice("data:text/csv;charset=utf-8,".length)));
   link.setAttribute("download", "returns-in-mutual-fund-comparison.csv");
   document.body.appendChild(link);
   link.click();
@@ -1759,7 +1767,7 @@ window.renderFundHousesDirectory = function(filterHouseId = "all") {
                         ${holdings.map((h, idx) => `
                           <tr>
                             <td class="mono-num" style="color:var(--text-muted);">${idx + 1}</td>
-                            <td style="font-weight:700; color:var(--text-primary);">${h.name}</td>
+                            <td style="font-weight:700; color:var(--text-primary);">${escapeHtml(h.name)}</td>
                             <td><span class="sector-tag">${h.sector}</span></td>
                             <td class="mono-num" style="text-align:right; font-weight:800; color:${h.sector.includes('Cash') ? 'var(--text-muted)' : 'var(--accent-emerald)'};">
                               ${h.percent.toFixed(2)}%
@@ -2622,6 +2630,7 @@ window.searchLiveAmfiSchemes = function(query) {
 };
 
 window.importAmfiSchemeByCode = async function(schemeCode) {
+  if (!/^\d{1,12}$/.test(String(schemeCode))) return null;
   const dropdown = document.getElementById("liveAmfiSearchResults");
   const input = document.getElementById("liveAmfiSearchInput");
   if (dropdown) {
@@ -2801,7 +2810,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Restore saved device view preference (only on laptop/desktop screens)
   const isRealPhone = window.innerWidth <= 768;
-  const savedDeviceMode = localStorage.getItem("returns_device_mode");
+  let savedDeviceMode = null; try { savedDeviceMode = localStorage.getItem("returns_device_mode"); } catch (_) {}
   if (savedDeviceMode === "phone" && !isRealPhone) {
     setDeviceView("phone");
   }
@@ -3181,6 +3190,7 @@ function renderMfapiSchemeCards(schemes, autoFetch = true) {
 
 // Fetch NAV for an individual card on demand
 window.fetchCardNav = async function(schemeCode) {
+  if (!/^\d{1,12}$/.test(String(schemeCode))) return null;
   const statsEl = document.getElementById(`mfapi-stats-${schemeCode}`);
   if (statsEl) {
     statsEl.innerHTML = `<div style="grid-column:1/-1; font-size:0.75rem; color:var(--text-secondary); text-align:center;">Fetching live AMFI NAV...</div>`;
@@ -3259,6 +3269,7 @@ window.loadPopularAmfiFunds = function() {
 
 // Import Scheme into Main Screener & Persist in LocalStorage
 window.importAmfiSchemeToScreener = async function(schemeCode) {
+  if (!/^\d{1,12}$/.test(String(schemeCode))) return null;
   window.showToast(`📡 Fetching live data for AMFI #${schemeCode}...`, true);
 
   try {
@@ -3372,6 +3383,7 @@ window.compareAmfiSchemeFromExplorer = async function(schemeCode) {
 
 // View Scheme NAV History Details Modal
 window.viewAmfiSchemeDetails = async function(schemeCode) {
+  if (!/^\d{1,12}$/.test(String(schemeCode))) return null;
   const modal = document.getElementById("amfiSchemeModal");
   const modalBody = document.getElementById("amfiModalBody");
   const codeBadge = document.getElementById("modalAmfiCodeBadge");
