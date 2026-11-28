@@ -413,7 +413,7 @@ function renderFundsTable() {
               <span class="stars" title="${fund.rating ?? "Not rated"} Star Rated">${starsStr}</span>
               <span class="mono-num">NAV: ₹${displayMetric(fund.nav, 2)}</span>
               ${fund.dayChange !== undefined ? `<span style="color:${fund.dayChange >= 0 ? 'var(--accent-emerald)' : 'var(--accent-rose)'}; font-weight:700; font-family:var(--font-mono);">(${fund.dayChange >= 0 ? '+' : ''}${Number(fund.dayChange).toFixed(2)}%)</span>` : ''}
-              ${fund.navDate ? `<span style="color:var(--text-muted); font-size:0.7rem;">[${escapeHtml(fund.navDate)}]</span>` : ''}
+              ${fund.navDate ? `<span style="color:var(--text-muted); font-size:0.7rem;">[${escapeHtml(fund.navDate)} • ${escapeHtml(navFreshness(fund))}]</span>` : ''}
             </div>
             <div style="font-size: 0.73rem; color: var(--text-muted);">
               Top Stocks: ${fund.holdings?.length ? fund.holdings.slice(0, 3).map(h => `${escapeHtml(h.name)} (${h.percent.toFixed(1)}%)`).join(", ") : ((fund.topHoldings || []).slice(0, 3).map(escapeHtml).join(", ") || "Holdings not available")}
@@ -514,7 +514,7 @@ function renderFundsCards(funds, yrs) {
           </div>
           <div class="mobile-card-meta">
             <span>AMC: <strong>${escapeHtml(fund.amc)}</strong></span>
-            ${fund.navDate ? `<span>[${escapeHtml(fund.navDate)}]</span>` : ''}
+            ${fund.navDate ? `<span>[${escapeHtml(fund.navDate)} • ${escapeHtml(navFreshness(fund))}]</span>` : ''}
           </div>
         </div>
 
@@ -1197,12 +1197,13 @@ window.loadFundHistory = async function(fundId) {
     const response = await mfapiFetch(`https://api.mfapi.in/mf/${fund.amfiCode}`);
     if (!response.ok) throw new Error("NAV history could not be reached.");
     const payload = await response.json();
-    const history = Array.isArray(payload.data) ? payload.data : [];
+    const history = normalizedNavHistory(payload.data);
     if (!history.length) throw new Error("No NAV history is available for this scheme yet.");
     const latest = Number.parseFloat(history[0].nav);
     if (!Number.isFinite(latest) || latest <= 0) throw new Error("Invalid NAV");
     fund.nav = +latest.toFixed(4);
-    fund.navDate = history[0].date || fund.navDate;
+    fund.navDate = history[0].date;
+    fund.navSource = "MFAPI";
     for (const years of [1, 3, 5, 10]) {
       const value = computeCagrFromNavHistory(history, years);
       fund.returns[`y${years}`] = value;
@@ -2384,7 +2385,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Automatically sync daily NAVs & recalculate 1Y/3Y/5Y/10Y CAGRs from AMFI India API
   // Refresh from MFAPI on every full site open, even when today's local cache exists.
-  syncAllAmfiFunds(true);
+  syncAllAmfiFunds(false);
 
   // Check every 30 minutes if the date has rolled over to a new trading day
   setInterval(() => {
@@ -2441,142 +2442,81 @@ function computeCagrFromNavHistory(navArray, targetYears) {
   return Number.isFinite(cagr) ? +cagr.toFixed(1) : null;
 }
 
-window.syncAllAmfiFunds = async function(forceRefresh = false) {
-  if (navHistoryDbReady && !navHistoryDb) await navHistoryDbReady;
-  const statusTextEl = document.getElementById("syncStatusText");
-  const syncDotEl = document.getElementById("syncDot");
-  const now = new Date();
-  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const cacheStorageKey = "returns_amfi_daily_cache_v2";
 
-  // Check if we already synced today's AMFI NAVs
-  if (!forceRefresh) {
-    try {
-      const rawCache = localStorage.getItem(cacheStorageKey);
-      if (rawCache) {
-        const parsed = JSON.parse(rawCache);
-        if (parsed && parsed.syncDate === todayKey && parsed.fundsById && await areFundHistoriesSaved()) {
-          window.MUTUAL_FUNDS.forEach(f => {
-            const cached = parsed.fundsById[f.id];
-            if (cached) {
-              f.nav = cached.nav;
-              f.navDate = cached.navDate;
-              f.dayChange = cached.dayChange;
-              f.returns = { ...f.returns, ...cached.returns };
-            }
-          });
-          if (statusTextEl) statusTextEl.textContent = `Tracked AMFI NAV sync (${parsed.latestNavDate || todayKey})`;
-          if (syncDotEl) syncDotEl.style.color = "var(--accent-emerald)";
-          const freshness = document.getElementById("dataFreshnessStatus");
-          if (freshness) freshness.textContent = `Tracked-scheme NAV date: ${parsed.latestNavDate || "date unavailable"} (cached today)`;
-          renderFundsTable();
-          renderComparisonStudio();
-          runCalculator();
-          return;
-        }
-      }
-    } catch (err) {
-      console.warn("Cache read skipped:", err);
-    }
+// Phase 2: validate and normalize declared NAVs before calculation.
+function indiaDayKey(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-GB", {timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(now);
+  const get = key => parts.find(p=>p.type===key).value;
+  return get("year")+"-"+get("month")+"-"+get("day");
+}
+function normalizedNavHistory(rows) {
+  if (!Array.isArray(rows)) return [];
+  const today=indiaDayKey(), byDate=new Map();
+  for(const row of rows) {
+    const date=parseAmfiDateString(row?.date), nav=Number(row?.nav);
+    if(!date || !Number.isFinite(nav) || nav<=0) continue;
+    const key=date.toISOString().slice(0,10);
+    if(key>today || byDate.has(key)) continue;
+    byDate.set(key,{date:row.date,nav:String(nav)});
   }
-
-  if (statusTextEl) statusTextEl.textContent = "Syncing tracked AMFI NAVs...";
-  if (syncDotEl) syncDotEl.style.color = "var(--accent-amber)";
-
-  const codeMap = window.AMFI_SCHEME_CODES || {};
-  const fundsById = {};
-  let latestSeenNavDate = "";
-  let updatedCount = 0;
-
-  // Process in batches of 8 for optimal network throughput & resilience
-  const batchSize = 8;
-  const syncCandidates = window.MUTUAL_FUNDS.filter(fund => !fund.dataStatus);
-  const totalFunds = syncCandidates.length;
-
-  for (let i = 0; i < totalFunds; i += batchSize) {
-    const batch = syncCandidates.slice(i, i + batchSize);
-    if (statusTextEl) {
-      statusTextEl.textContent = `Syncing AMFI: ${Math.min(i + batchSize, totalFunds)}/${totalFunds}...`;
-    }
-
-    await Promise.allSettled(
-      batch.map(async fund => {
-        const schemeCode = fund.amfiCode || codeMap[fund.id];
-        if (!schemeCode) return;
-
-        try {
-          const resp = await mfapiFetch(`https://api.mfapi.in/mf/${schemeCode}`);
-          if (!resp.ok) return;
-          const json = await resp.json();
-          const navList = json && json.data;
-          if (!Array.isArray(navList) || navList.length === 0) return;
-          if (navHistoryDb) await saveNavHistory(schemeCode, fund.name, navList, false);
-
-          const latestNav = parseFloat(navList[0].nav);
-          const prevNav = navList[1] ? parseFloat(navList[1].nav) : latestNav;
-          const navDate = navList[0].date;
-
-          if (!isNaN(latestNav)) {
-            fund.nav = +latestNav.toFixed(2);
-            fund.navDate = navDate;
-            fund.dayChange = prevNav ? +(((latestNav - prevNav) / prevNav) * 100).toFixed(2) : 0;
-            latestSeenNavDate = navDate;
-          }
-
-          const c1 = computeCagrFromNavHistory(navList, 1);
-          const c3 = computeCagrFromNavHistory(navList, 3);
-          const c5 = computeCagrFromNavHistory(navList, 5);
-          const c10 = computeCagrFromNavHistory(navList, 10);
-
-          if (c1 !== null) fund.returns.y1 = c1;
-          if (c3 !== null) fund.returns.y3 = c3;
-          if (c5 !== null) fund.returns.y5 = c5;
-          if (c10 !== null) fund.returns.y10 = c10;
-
-          fundsById[fund.id] = {
-            nav: fund.nav,
-            navDate: fund.navDate,
-            dayChange: fund.dayChange,
-            returns: { ...fund.returns }
-          };
-          updatedCount++;
-        } catch (e) {
-          // Gracefully continue
-        }
-      })
-    );
-  }
-
-  if (updatedCount > 0) {
-    if (navHistoryDb) await refreshNavHistorySchemes();
-    try {
-      localStorage.setItem(cacheStorageKey, JSON.stringify({
-        syncDate: todayKey,
-        latestNavDate: latestSeenNavDate,
-        fundsById
-      }));
-    } catch (e) {
-      // Ignore storage quota errors
-    }
-    if (statusTextEl) statusTextEl.textContent = `Tracked AMFI NAVs (${latestSeenNavDate || todayKey})`;
-    if (syncDotEl) syncDotEl.style.color = "var(--accent-emerald)";
-    const lastSyncEl = document.getElementById("amfiLastSyncText");
-    if (lastSyncEl) lastSyncEl.textContent = `Latest NAVs: ${latestSeenNavDate || todayKey}`;
-    const freshness = document.getElementById("dataFreshnessStatus");
-    if (freshness) freshness.textContent = `Tracked-scheme NAV date: ${latestSeenNavDate || "date unavailable"} • refreshed just now`;
-  } else {
-    if (statusTextEl) statusTextEl.textContent = `Daily Snapshot (${todayKey})`;
-    if (syncDotEl) syncDotEl.style.color = "var(--accent-emerald)";
-    const freshness = document.getElementById("dataFreshnessStatus");
-    if (freshness) freshness.textContent = "Live NAV refresh unavailable; the date shown beside each scheme indicates its catalog update.";
-  }
-
-  renderFundsTable();
-  renderComparisonStudio();
-  runCalculator();
-  renderFundHousesDirectory(window.currentAmcFilter || "all");
-  if (typeof renderMarketNews === "function") renderMarketNews();
+  return [...byDate.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(x=>x[1]);
+}
+function navFreshness(fund, now = new Date()) {
+  if(!Number.isFinite(fund.nav) || fund.nav<=0) return "NAV unavailable";
+  const date=parseAmfiDateString(fund.navDate);
+  if(!date) return "Undated snapshot";
+  const age=(Date.parse(indiaDayKey(now))-date.getTime())/86400000;
+  if(age<0) return "Invalid NAV date";
+  return (age>7?"Stale NAV":"Declared NAV")+" • "+(fund.navSource||"Bundled snapshot");
+}
+let navSyncInFlight=null;
+window.syncAllAmfiFunds = function(forceRefresh=false) {
+  if(navSyncInFlight) return navSyncInFlight;
+  navSyncInFlight=refreshTrackedNavs(forceRefresh).finally(()=>{navSyncInFlight=null;});
+  return navSyncInFlight;
 };
+async function refreshTrackedNavs(forceRefresh) {
+  if(navHistoryDbReady && !navHistoryDb) await navHistoryDbReady;
+  const status=document.getElementById("syncStatusText"), dot=document.getElementById("syncDot"), freshness=document.getElementById("dataFreshnessStatus");
+  const today=indiaDayKey(), key="returns_amfi_daily_cache_v3", codes=window.AMFI_SCHEME_CODES||{};
+  const candidates=window.MUTUAL_FUNDS.filter(f=>!f.dataStatus||f.dataStatus==="mfapi").filter(f=>/^\d+$/.test(String(f.amfiCode||codes[f.id]||"")));
+  let cache={};
+  try{const parsed=JSON.parse(localStorage.getItem(key)||"{}");if(parsed.day===today&&parsed.records)cache=parsed.records;}catch(_){}
+  let cached=0,updated=0,failed=0,latest="";
+  function apply(fund,record,source){
+    if(!record||!Number.isFinite(record.nav)||record.nav<=0||!parseAmfiDateString(record.navDate))return false;
+    fund.nav=record.nav;fund.navDate=record.navDate;fund.dayChange=record.dayChange;
+    fund.returns={...fund.returns,...record.returns};fund.navSource=source;
+    const iso=amfiDateToISO(record.navDate);if(iso>latest)latest=iso;return true;
+  }
+  const pending=candidates.filter(f=>{if(!forceRefresh&&apply(f,cache[f.id],"MFAPI cached")){cached++;return false;}return true;});
+  if(status)status.textContent="Refreshing tracked NAVs…";
+  if(dot)dot.style.color="var(--accent-amber)";
+  for(let i=0;i<pending.length;i+=6){
+    await Promise.all(pending.slice(i,i+6).map(async fund=>{
+      try{
+        const code=fund.amfiCode||codes[fund.id];
+        const payload=await(await mfapiFetch(`https://api.mfapi.in/mf/${code}`)).json();
+        const history=normalizedNavHistory(payload.data);
+        if(!history.length)throw new Error("No valid NAV");
+        const nav=Number(history[0].nav),prev=Number(history[1]?.nav);
+        const record={nav,navDate:history[0].date,dayChange:prev>0?+((nav/prev-1)*100).toFixed(2):null,returns:Object.fromEntries([1,3,5,10].map(y=>["y"+y,computeCagrFromNavHistory(history,y)]))};
+        apply(fund,record,"MFAPI");cache[fund.id]=record;updated++;
+        if(navHistoryDb)await saveNavHistory(code,fund.name,history,false);
+      }catch(_){failed++;if(apply(fund,cache[fund.id],"MFAPI cached"))cached++;}
+    }));
+    if(status)status.textContent=`NAV refresh: ${Math.min(i+6,pending.length)}/${pending.length}`;
+  }
+  try{localStorage.setItem(key,JSON.stringify({day:today,records:cache}));}catch(_){}
+  if(navHistoryDb)await refreshNavHistorySchemes();
+  const message=`${updated} refreshed • ${cached} cached • ${failed} failed • ${candidates.length} tracked`;
+  if(status)status.textContent=message;
+  if(dot)dot.style.color=failed?"var(--accent-amber)":"var(--accent-emerald)";
+  if(freshness)freshness.textContent=message+(latest?` • newest declared NAV: ${latest}`:" • no verified refresh");
+  const last=document.getElementById("amfiLastSyncText");if(last)last.textContent=latest?"Newest declared NAV: "+latest:"NAV date unavailable";
+  renderFundsTable();renderComparisonStudio();runCalculator();renderFundHousesDirectory(window.currentAmcFilter||"all");
+}
+
 
 // Search available AMFI/MFAPI schemes and add selected results to comparison
 let amfiSearchDebounceTimer = null;
@@ -2641,7 +2581,7 @@ window.importAmfiSchemeByCode = async function(schemeCode) {
     const resp = await mfapiFetch(`https://api.mfapi.in/mf/${schemeCode}`);
     const json = await resp.json();
     const meta = json.meta || {};
-    const navList = json.data || [];
+    const navList = normalizedNavHistory(json.data);
     if (!navList.length) throw new Error("No NAV history");
     if (navHistoryDb) await saveNavHistory(schemeCode, meta.scheme_name || `AMFI Scheme ${schemeCode}`, navList);
 
@@ -3199,7 +3139,7 @@ window.fetchCardNav = async function(schemeCode) {
   try {
     const resp = await mfapiFetch(`https://api.mfapi.in/mf/${schemeCode}`);
     const json = await resp.json();
-    const navList = json.data || [];
+    const navList = normalizedNavHistory(json.data);
     if (!navList.length) throw new Error("No NAV data");
     if (navHistoryDb) await saveNavHistory(schemeCode, json.meta?.scheme_name || `AMFI Scheme ${schemeCode}`, navList);
 
@@ -3276,7 +3216,7 @@ window.importAmfiSchemeToScreener = async function(schemeCode) {
     const resp = await mfapiFetch(`https://api.mfapi.in/mf/${schemeCode}`);
     const json = await resp.json();
     const meta = json.meta || {};
-    const navList = json.data || [];
+    const navList = normalizedNavHistory(json.data);
     if (!navList.length) throw new Error("No NAV history");
     if (navHistoryDb) await saveNavHistory(schemeCode, meta.scheme_name || `AMFI Scheme ${schemeCode}`, navList);
 
@@ -3402,7 +3342,7 @@ window.viewAmfiSchemeDetails = async function(schemeCode) {
     const resp = await mfapiFetch(`https://api.mfapi.in/mf/${schemeCode}`);
     const json = await resp.json();
     const meta = json.meta || {};
-    const navList = json.data || [];
+    const navList = normalizedNavHistory(json.data);
     if (!navList.length) throw new Error("No NAV data found");
     if (navHistoryDb) await saveNavHistory(schemeCode, meta.scheme_name || `AMFI Scheme ${schemeCode}`, navList);
 
