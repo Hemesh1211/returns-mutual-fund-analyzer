@@ -54,7 +54,7 @@ test('advanced research and XIRR interface', async ({page},info)=>{
  await page.locator('#researchCode').fill('123456');await page.locator('#researchForm button[type=submit]').click();
  await expect(page.locator('#researchStatus')).toContainText('QA Test Fund');
  await expect(page.locator('#researchMetrics')).toContainText('Maximum drawdown');
- await page.locator('#researchFlows').fill('2023-01-01, -1000\\n2024-01-01, 1100');
+ await page.locator('#researchFlows').fill('2023-01-01, -1000\n2024-01-01, 1100');
  await page.locator('#researchXirrForm button').click();await expect(page.locator('#researchXirrResult')).toHaveText(/10\.0[01]%/);
  await page.screenshot({path:info.outputPath('research.png'),fullPage:true});
 });
