@@ -16,3 +16,12 @@ jobs:
           node-version: '22'
       - run: node --check app.js && node --check data.js && node --check amc-aum.js
       - run: node --test tests/phase1.test.cjs
+
+      - run: npm install --no-save --package-lock=false @playwright/test@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-qa
+          path: test-results/
