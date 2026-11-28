@@ -169,6 +169,8 @@ function formatINR(num) {
 }
 
 function formatIndianCompact(num) {
+  if (!Number.isFinite(num)) return "—";
+  if (num < 0) return "−" + formatIndianCompact(-num);
   if (num >= 10000000) {
     return "₹" + (num / 10000000).toFixed(2) + " Cr";
   }
@@ -864,13 +866,17 @@ window.submitCustomFund = function(event) {
   const name = document.getElementById("cfName").value.trim();
   const amc = document.getElementById("cfAmc").value.trim();
   const category = document.getElementById("cfCategory").value;
-  const expenseRatio = parseFloat(document.getElementById("cfExpense").value) || 0.6;
-  const y1 = parseFloat(document.getElementById("cfY1").value) || 25.0;
-  const y3 = parseFloat(document.getElementById("cfY3").value) || 22.0;
-  const y5 = parseFloat(document.getElementById("cfY5").value) || 24.0;
-  const y10 = parseFloat(document.getElementById("cfY10").value) || 18.5;
-  const aumCr = parseInt(document.getElementById("cfAum").value, 10) || 10000;
-  const alpha = parseFloat(document.getElementById("cfAlpha").value) || 4.0;
+  const expenseRatio = document.getElementById("cfExpense").valueAsNumber;
+  const y1 = document.getElementById("cfY1").valueAsNumber;
+  const y3 = document.getElementById("cfY3").valueAsNumber;
+  const y5 = document.getElementById("cfY5").valueAsNumber;
+  const y10 = document.getElementById("cfY10").valueAsNumber;
+  const aumCr = document.getElementById("cfAum").valueAsNumber;
+  const alpha = document.getElementById("cfAlpha").valueAsNumber;
+  if (![expenseRatio, y1, y3, y5, y10, aumCr, alpha].every(Number.isFinite) || expenseRatio < 0 || aumCr < 0 || [y1, y3, y5, y10].some(v => v < -100)) {
+    window.alert("Enter valid numeric values. Returns cannot be below −100%, and costs and AUM cannot be negative.");
+    return;
+  }
   const holdingsRaw = document.getElementById("cfHoldings").value;
   const topHoldings = holdingsRaw.split(",").map(s => s.trim()).filter(Boolean);
 
@@ -1106,7 +1112,8 @@ function renderComparisonMatrix(funds) {
 function runCalculator() {
   const fund = window.MUTUAL_FUNDS.find(f => f.id === STATE.calc.fundId) || window.MUTUAL_FUNDS[0];
   const cagr = STATE.calc.customCagr !== null ? STATE.calc.customCagr : fund.returns?.y5;
-  if (!Number.isFinite(cagr)) {
+  if (!Number.isFinite(cagr) || cagr < -100) {
+    ["calcInvestedVal", "calcGainsVal", "calcTotalVal", "calcDirectSaved", "calcPostTaxVal"].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = "—"; });
     const badge = document.getElementById("calcFundCagrBadge");
     if (badge) badge.textContent = `Historical return unavailable (${fund.shortName})`;
     return;
@@ -1137,7 +1144,7 @@ function runCalculator() {
     regularCorpus = totalInvested * Math.pow(1 + regCagr / 100, years);
   }
 
-  const totalGains = Math.max(0, directCorpus - totalInvested);
+  const totalGains = directCorpus - totalInvested;
   // Tax outcomes depend on current law, scheme type, holding period, and investor circumstances.
   // Do not present a fixed tax estimate as a personalized or current calculation.
   const ltcgTax = null;
@@ -1145,7 +1152,8 @@ function runCalculator() {
   const directCommissionSaved = Math.max(0, directCorpus - regularCorpus);
 
   document.getElementById("calcInvestedVal").textContent = formatIndianCompact(totalInvested);
-  document.getElementById("calcGainsVal").textContent = "+" + formatIndianCompact(totalGains);
+  document.getElementById("calcGainsVal").textContent = (totalGains > 0 ? "+" : "") + formatIndianCompact(totalGains);
+  document.getElementById("calcGainsVal").style.color = totalGains < 0 ? "var(--accent-rose)" : "var(--accent-emerald)";
   document.getElementById("calcTotalVal").textContent = formatIndianCompact(directCorpus);
   document.getElementById("calcPostTaxVal").textContent = "See current tax rules";
   document.getElementById("calcLtcgNote").textContent = "Tax depends on current law, fund type, holding period and individual circumstances.";
@@ -1203,29 +1211,29 @@ window.openFundModal = function(fundId) {
   const holdings = fund.holdings || [];
   const sectorEntries = Object.entries(fund.sectors || {}).sort((a, b) => b[1] - a[1]);
   const starsStr = "★".repeat(safeRating(fund.rating)) + "☆".repeat(5 - safeRating(fund.rating));
-  const amfiCode = fund.amfiCode || (window.AMFI_SCHEME_CODES ? window.AMFI_SCHEME_CODES[fund.id] : null) || "122639";
+  const amfiCode = fund.amfiCode || (window.AMFI_SCHEME_CODES ? window.AMFI_SCHEME_CODES[fund.id] : null) || "Unavailable";
 
   // Compounding Calculations: ₹10k/month 10Y SIP
   const sipMonthly = 10000;
   const sipYears = 10;
   const sipMonths = sipYears * 12;
-  const sipCagr = (fund.returns.y10 || fund.returns.y5 || 18) / 100;
+  const sipCagr = Number.isFinite(fund.returns.y10) && fund.returns.y10 >= -100 ? fund.returns.y10 / 100 : NaN;
   const rMonth = Math.pow(1 + sipCagr, 1 / 12) - 1;
-  const sipCorpus = sipMonthly * ((Math.pow(1 + rMonth, sipMonths) - 1) / rMonth) * (1 + rMonth);
+  const sipCorpus = rMonth === 0 ? sipMonthly * sipMonths : sipMonthly * ((Math.pow(1 + rMonth, sipMonths) - 1) / rMonth) * (1 + rMonth);
   const sipInvested = sipMonthly * sipMonths;
   const sipGain = sipCorpus - sipInvested;
-  const sipMultiplier = (sipCorpus / sipInvested).toFixed(1);
+  const sipMultiplier = Number.isFinite(sipCorpus) ? (sipCorpus / sipInvested).toFixed(1) + "x" : "Unavailable";
 
   // ₹1,00,000 5Y Lumpsum
   const lumpAmount = 100000;
   const lumpYears = 5;
-  const lumpCagr = (fund.returns.y5 || 18) / 100;
+  const lumpCagr = Number.isFinite(fund.returns.y5) && fund.returns.y5 >= -100 ? fund.returns.y5 / 100 : NaN;
   const lumpCorpus = lumpAmount * Math.pow(1 + lumpCagr, lumpYears);
   const lumpGain = lumpCorpus - lumpAmount;
 
   // Direct Plan commission savings estimate over 15Y (on ₹15k/mo SIP)
   const expSavingsPct = Number.isFinite(fund.regularExpenseRatio) && Number.isFinite(fund.expenseRatio) ? (fund.regularExpenseRatio - fund.expenseRatio).toFixed(2) : "—";
-  const directWealthSaved = Math.round(15000 * 12 * 15 * 0.72);
+  const directWealthSaved = NaN; // No verified regular-plan return series for this scenario.
 
   const dayChangeVal = fund.dayChange !== undefined ? fund.dayChange : null;
   const dayChangeSign = dayChangeVal !== null && dayChangeVal >= 0 ? "+" : "";
@@ -1344,7 +1352,7 @@ window.openFundModal = function(fundId) {
             ${formatIndianCompact(sipCorpus)}
           </div>
           <span style="font-size:0.82rem; font-weight:700; color:var(--accent-emerald);">
-            (${sipMultiplier}x Wealth)
+            (${sipMultiplier} Wealth)
           </span>
         </div>
         <div style="font-size:0.76rem; color:var(--text-secondary); margin-top:4px;">
@@ -1361,7 +1369,7 @@ window.openFundModal = function(fundId) {
             ${formatIndianCompact(lumpCorpus)}
           </div>
           <span style="font-size:0.82rem; font-weight:700; color:var(--accent-emerald);">
-            (+${formatIndianCompact(lumpGain)})
+            (${Number.isFinite(lumpGain) && lumpGain > 0 ? "+" : ""}${formatIndianCompact(lumpGain)})
           </span>
         </div>
         <div style="font-size:0.76rem; color:var(--text-secondary); margin-top:4px;">
@@ -2557,7 +2565,8 @@ window.searchLiveAmfiSchemes = function(query) {
   clearTimeout(amfiSearchDebounceTimer);
   amfiSearchDebounceTimer = setTimeout(async () => {
     dropdown.style.display = "block";
-    dropdown.innerHTML = `<div class="amfi-result-item" style="color:var(--text-secondary);">Searching AMFI India database for "${q}"...</div>`;
+    dropdown.innerHTML = `<div class="amfi-result-item" style="color:var(--text-secondary);"></div>`;
+    dropdown.firstElementChild.textContent = `Searching AMFI India database for "${q}"...`;
 
     try {
       const resp = await fetch(`https://api.mfapi.in/mf/search?q=${encodeURIComponent(q)}`);
