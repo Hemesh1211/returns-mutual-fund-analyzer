@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --check app.js && node --check data.js && node --check amc-aum.js
+      - run: node --check app.js && node --check data.js && node --check amc-aum.js && for file in js/*.js; do node --check "$file" || exit 1; done
       - run: node --test tests/phase1.test.cjs
 
       - run: npm install --no-save --package-lock=false @playwright/test@1.51.1
