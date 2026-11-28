@@ -2369,7 +2369,7 @@ async function refreshTrackedNavs(forceRefresh) {
   const today=indiaDayKey(), key="returns_amfi_daily_cache_v3", codes=window.AMFI_SCHEME_CODES||{};
   const candidates=window.MUTUAL_FUNDS.filter(f=>!f.dataStatus||f.dataStatus==="mfapi").filter(f=>/^\d+$/.test(String(f.amfiCode||codes[f.id]||"")));
   let cache={};
-  try{const parsed=JSON.parse(localStorage.getItem(key)||"{}");if(parsed.day===today&&parsed.records)cache=parsed.records;}catch(_){}
+  try{const parsed=JSON.parse(localStorage.getItem(key)||"{}");if(parsed.records&&typeof parsed.records==="object")cache=parsed.records;}catch(_){}
   let cached=0,updated=0,failed=0,latest="";
   function apply(fund,record,source){
     if(!record||!Number.isFinite(record.nav)||record.nav<=0||!parseAmfiDateString(record.navDate))return false;
@@ -2377,7 +2377,7 @@ async function refreshTrackedNavs(forceRefresh) {
     fund.returns={...fund.returns,...record.returns};fund.navSource=source;
     const iso=amfiDateToISO(record.navDate);if(iso>latest)latest=iso;return true;
   }
-  const pending=candidates.filter(f=>{if(!forceRefresh&&apply(f,cache[f.id],"MFAPI cached")){cached++;return false;}return true;});
+  const pending=candidates.filter(f=>{if(!forceRefresh&&cache[f.id]?.fetchedDay===today&&apply(f,cache[f.id],"MFAPI cached")){cached++;return false;}return true;});
   if(status)status.textContent="Refreshing tracked NAVs…";
   if(dot)dot.style.color="var(--accent-amber)";
   for(let i=0;i<pending.length;i+=6){
@@ -2388,7 +2388,7 @@ async function refreshTrackedNavs(forceRefresh) {
         const history=normalizedNavHistory(payload.data);
         if(!history.length)throw new Error("No valid NAV");
         const nav=Number(history[0].nav),prev=Number(history[1]?.nav);
-        const record={nav,navDate:history[0].date,dayChange:prev>0?+((nav/prev-1)*100).toFixed(2):null,returns:Object.fromEntries([1,3,5,10].map(y=>["y"+y,computeCagrFromNavHistory(history,y)]))};
+        const record={nav,fetchedDay:today,navDate:history[0].date,dayChange:prev>0?+((nav/prev-1)*100).toFixed(2):null,returns:Object.fromEntries([1,3,5,10].map(y=>["y"+y,computeCagrFromNavHistory(history,y)]))};
         apply(fund,record,"MFAPI");cache[fund.id]=record;updated++;
         if(navHistoryDb)await saveNavHistory(code,fund.name,history,false);
       }catch(_){failed++;if(apply(fund,cache[fund.id],"MFAPI cached"))cached++;}
@@ -2403,6 +2403,7 @@ async function refreshTrackedNavs(forceRefresh) {
   if(freshness)freshness.textContent=message+(latest?` • newest declared NAV: ${latest}`:" • no verified refresh");
   const last=document.getElementById("amfiLastSyncText");if(last)last.textContent=latest?"Newest declared NAV: "+latest:"NAV date unavailable";
   renderFundsTable();renderComparisonStudio();runCalculator();renderFundHousesDirectory(window.currentAmcFilter||"all");
+  if(typeof renderQualityMetrics==="function")renderQualityMetrics();
 }
 
 
