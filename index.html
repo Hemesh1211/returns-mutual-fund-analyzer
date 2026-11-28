@@ -510,7 +510,13 @@
     </section>
 
     <!-- SECTION 3: Indian SIP, Step-Up SIP & LTCG Tax Calculator -->
-    <section id="sipCalculatorSection" class="app-page-section app-page-hidden data-app-page="tools">
+    <section id="extraPlanningSection" class="app-page-section app-page-hidden research-panel" data-app-page="tools">
+<div class="research-head"><div><span class="research-kicker">PLANNING</span><h3>Advanced calculators</h3><p>Illustrative assumptions only, before tax.</p></div></div>
+<form id="planningForm" class="research-controls"><label>Calculator<select name="mode" class="select-input"><option value="swp">SWP</option><option value="stp">STP</option><option value="inflation">Inflation</option><option value="fees">Expense impact</option><option value="retirement">Retirement / FI</option><option value="goal">Goal planning</option><option value="growth">Real growth</option></select></label><label>Starting amount (₹)<input name="amount" type="number" min="1" value="100000" required></label><label>Annual return (%)<input name="rate" type="number" min="-99" max="100" value="8" step="0.1" required></label><label>Years<input name="years" type="number" min="1" max="50" value="10" required></label><label>Inflation (%)<input name="inflation" type="number" min="0" max="100" value="5" step="0.1" required></label><label>Monthly withdrawal / transfer / expense (₹)<input name="withdrawal" type="number" min="0" value="5000" required></label><label>Fee / STP destination return / retirement withdrawal rate (%)<input name="fee" type="number" min="0" max="100" value="4" step="0.1" required></label><label>Future goal (₹)<input name="goal" type="number" min="0" value="1000000" required></label><button class="btn btn-primary">Calculate</button></form><div id="planningResults" class="research-grid" aria-live="polite"></div><p class="research-note">SWP withdrawals are capped by remaining assets. Retirement corpus is an illustrative withdrawal-rate estimate, not a guarantee. STP ignores taxes and exit loads.</p></section>
+<section id="portfolioSection" class="app-page-section app-page-hidden research-panel" data-app-page="tools"><div class="research-head"><div><span class="research-kicker">LOCAL PORTFOLIO</span><h3>Portfolio &amp; watchlist</h3><p>Stored on this browser only. Export a backup before clearing browser data.</p></div></div>
+<form id="portfolioForm" class="research-controls"><label>AMFI code<input name="code" pattern="[0-9]{1,12}" inputmode="numeric" required></label><label>Transaction date<input name="date" type="date" required></label><label>Type<select name="type" class="select-input"><option value="buy">Buy</option><option value="sell">Sell</option></select></label><label>Units<input name="units" type="number" min="0.0001" step="any" required></label><label>Transaction NAV (₹)<input name="nav" type="number" min="0.0001" step="any" required></label><button class="btn btn-primary">Save transaction</button></form>
+<div id="portfolioGrid" class="research-grid"></div><div class="research-controls"><button class="btn" id="portfolioRefresh">Refresh portfolio NAVs</button><button class="btn" id="portfolioExport">Export backup</button><label>Import backup<input type="file" accept=".json,application/json" id="portfolioImport"></label><button class="btn" id="portfolioClear">Clear local records</button></div><p id="portfolioStatus" role="status"></p><form id="portfolioWatchForm" class="research-controls"><label>Watchlist AMFI code<input name="code" pattern="[0-9]{1,12}" inputmode="numeric" required></label><button class="btn">Add to watchlist</button></form><ul id="portfolioWatchList"></ul><p class="research-note">Cost basis uses weighted-average cost for illustration, not tax reporting. NAVs must be refreshed before valuation.</p></section>
+<section id="sipCalculatorSection" class="app-page-section app-page-hidden data-app-page="tools">
       <div class="section-header">
         <div>
           <h2 class="section-title">Investment scenario planner</h2>
@@ -1311,5 +1317,7 @@
   <script src="js/api.js?v=2"></script>
   <script src="app.js?v=2"></script>
   <script src="js/research.js?v=2"></script>
+  <script src="js/planning.js?v=2"></script>
+  <script src="js/portfolio.js?v=2"></script>
 </body>
 </html>
