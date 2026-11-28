@@ -96,9 +96,8 @@ function openNavHistoryDatabase() {
 }
 
 function amfiDateToISO(value) {
-  const parts = String(value || "").split("-");
-  if (parts.length !== 3) return "";
-  return `${parts[2]}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`;
+  const date = parseAmfiDateString(value);
+  return date ? date.toISOString().slice(0, 10) : "";
 }
 
 async function saveNavHistory(schemeCode, schemeName, navList, refresh = true) {
@@ -112,7 +111,7 @@ async function saveNavHistory(schemeCode, schemeName, navList, refresh = true) {
   navList.forEach((entry, index) => {
     const nav = Number.parseFloat(entry.nav);
     const date = amfiDateToISO(entry.date);
-    if (!date || !Number.isFinite(nav)) return;
+    if (!date || !Number.isFinite(nav) || nav <= 0) return;
     const previousNav = navList[index + 1] ? Number.parseFloat(navList[index + 1].nav) : null;
     const dailyChange = Number.isFinite(previousNav) && previousNav !== 0 ? ((nav - previousNav) / previousNav) * 100 : null;
     store.put({ id: `${code}:${date}`, schemeCode: code, date, nav, dailyChange, savedAt });
@@ -178,7 +177,7 @@ async function renderNavHistory(schemeCode) {
   activeNavHistoryRows = rows;
   if (exportButton) exportButton.disabled = rows.length === 0;
   if (message) message.textContent = rows.length ? `${rows.length.toLocaleString("en-IN")} daily NAV values saved for scheme #${schemeCode}. Showing the latest 250; CSV export includes all saved dates.` : "No NAV history is saved for this scheme yet.";
-  if (body) body.innerHTML = rows.length ? rows.slice(0, 250).map(row => `<tr><td>${row.date}</td><td class="mono-num">₹${row.nav.toFixed(4)}</td><td>${row.dailyChange == null ? "—" : `${row.dailyChange >= 0 ? "+" : ""}${row.dailyChange.toFixed(2)}%`}</td><td>${new Date(row.savedAt).toLocaleString()}</td></tr>`).join("") : '<tr><td colspan="4">Load or sync this scheme to save its NAV history.</td></tr>';
+  if (body) body.innerHTML = rows.length ? rows.slice(0, 250).map(row => `<tr><td>${escapeHtml(row.date)}</td><td class="mono-num">₹${row.nav.toFixed(4)}</td><td>${row.dailyChange == null ? "—" : `${row.dailyChange >= 0 ? "+" : ""}${row.dailyChange.toFixed(2)}%`}</td><td>${new Date(row.savedAt).toLocaleString()}</td></tr>`).join("") : '<tr><td colspan="4">Load or sync this scheme to save its NAV history.</td></tr>';
 }
 
 function exportNavHistoryCsv() {
@@ -411,7 +410,7 @@ function renderFundsTable() {
               ${fund.navDate ? `<span style="color:var(--text-muted); font-size:0.7rem;">[${escapeHtml(fund.navDate)}]</span>` : ''}
             </div>
             <div style="font-size: 0.73rem; color: var(--text-muted);">
-              Top Stocks: ${fund.holdings?.length ? fund.holdings.slice(0, 3).map(h => `${h.name} (${h.percent.toFixed(1)}%)`).join(", ") : ((fund.topHoldings || []).slice(0, 3).join(", ") || "Holdings not available")}
+              Top Stocks: ${fund.holdings?.length ? fund.holdings.slice(0, 3).map(h => `${h.name} (${h.percent.toFixed(1)}%)`).join(", ") : ((fund.topHoldings || []).slice(0, 3).map(escapeHtml).join(", ") || "Holdings not available")}
             </div>
           </div>
         </td>
@@ -540,7 +539,7 @@ function renderFundsCards(funds, yrs) {
         </div>
 
         <div style="font-size:0.75rem; color:var(--text-muted); line-height:1.4; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-top:2px;">
-          <span>Top Holdings: <span style="color:var(--text-secondary);">${fund.holdings?.length ? fund.holdings.slice(0, 3).map(h => `${h.name.split(' ')[0]} (${h.percent.toFixed(1)}%)`).join(", ") : (fund.topHoldings || []).slice(0, 3).join(", ") || "Holdings not available"}</span></span>
+          <span>Top Holdings: <span style="color:var(--text-secondary);">${fund.holdings?.length ? fund.holdings.slice(0, 3).map(h => `${h.name.split(' ')[0]} (${h.percent.toFixed(1)}%)`).join(", ") : (fund.topHoldings || []).slice(0, 3).map(escapeHtml).join(", ") || "Holdings not available"}</span></span>
           <button class="btn btn-sm" style="font-size:0.72rem; padding:3px 8px; font-weight:700;" id="btn-mcard-holdings-${fund.id}" onclick="toggleMobileCardHoldings('${fund.id}')" title="Click to show full holdings">
             📊 Holdings ▾
           </button>
@@ -628,27 +627,24 @@ window.toggleCompare = function(fundId) {
 };
 
 // Calculate wealth series for chart
-function computeWealthSeries(cagrPercent, years, mode) {
-  const points = [];
-  const rAnnual = cagrPercent / 100;
-  const rMonthly = Math.pow(1 + rAnnual, 1 / 12) - 1;
-
-  for (let y = 0; y <= years; y++) {
-    if (mode === "lumpsum") {
-      // ₹1,00,000 Lumpsum
-      points.push(100000 * Math.pow(1 + rAnnual, y));
-    } else {
-      // ₹10,000 Monthly SIP
-      const months = y * 12;
-      if (months === 0) {
-        points.push(0);
-      } else {
-        const fv = 10000 * ((Math.pow(1 + rMonthly, months) - 1) / rMonthly) * (1 + rMonthly);
-        points.push(fv);
-      }
-    }
+function projectInvestment({ rate, years, amount, periods = 12, stepUp = 0, mode = "sip" }) {
+  if (![rate, years, amount, periods, stepUp].every(Number.isFinite) || rate < -100 || years < 1 || years > 50 || !Number.isInteger(years) || amount <= 0 || !Number.isInteger(periods) || periods < 1 || periods > 365 || stepUp < 0 || stepUp > 100 || !["sip", "lumpsum"].includes(mode)) return null;
+  if (mode === "lumpsum") {
+    const corpus = amount * Math.pow(1 + rate / 100, years);
+    return Number.isFinite(corpus) ? { invested: amount, corpus } : null;
   }
-  return points;
+  const factor = Math.pow(1 + rate / 100, 1 / periods);
+  let invested = 0, corpus = 0, payment = amount;
+  for (let year = 0; year < years; year++) {
+    for (let i = 0; i < periods; i++) { invested += payment; corpus = (corpus + payment) * factor; }
+    payment *= 1 + stepUp / 100;
+  }
+  return Number.isFinite(corpus) && Number.isFinite(invested) ? { invested, corpus } : null;
+}
+
+function computeWealthSeries(cagrPercent, years, mode) {
+  if (!Number.isFinite(cagrPercent) || cagrPercent < -100 || !Number.isInteger(years) || years < 1 || years > 50) return [];
+  return Array.from({length: years + 1}, (_, year) => year === 0 ? (mode === "lumpsum" ? 100000 : 0) : projectInvestment({rate: cagrPercent, years: year, amount: mode === "lumpsum" ? 100000 : 10000, mode})?.corpus ?? NaN);
 }
 
 // Draw Multi-Fund Growth Chart on HTML5 Canvas
@@ -674,7 +670,7 @@ function drawComparisonChart(comparedFunds) {
     cagr: f.returns?.[cagrKey],
     color: CHART_COLORS[i % CHART_COLORS.length],
     points: computeWealthSeries(f.returns?.[cagrKey], years, STATE.chartMode)
-  })).filter(series => Number.isFinite(series.cagr));
+  })).filter(series => Number.isFinite(series.cagr) && series.points.length && series.points.every(Number.isFinite));
 
 
   if (!seriesList.length || seriesList.every(series => !Number.isFinite(series.cagr))) {
@@ -1143,39 +1139,25 @@ function renderComparisonMatrix(funds) {
 // SIP, Step-Up SIP & Indian LTCG Tax Calculator
 function runCalculator() {
   const fund = window.MUTUAL_FUNDS.find(f => f.id === STATE.calc.fundId) || window.MUTUAL_FUNDS[0];
-  const cagr = STATE.calc.customCagr !== null ? STATE.calc.customCagr : fund.returns?.y5;
-  if (!Number.isFinite(cagr) || cagr < -100) {
+  const cagr = STATE.calc.customCagr !== null ? STATE.calc.customCagr : fund?.returns?.y5;
+  if (!fund || !Number.isFinite(cagr) || cagr < -100) {
     ["calcInvestedVal", "calcGainsVal", "calcTotalVal", "calcDirectSaved", "calcPostTaxVal"].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = "—"; });
     const badge = document.getElementById("calcFundCagrBadge");
-    if (badge) badge.textContent = `Historical return unavailable (${fund.shortName})`;
+    if (badge) badge.textContent = `Historical return unavailable (${fund?.shortName || "no scheme"})`;
     return;
   }
   const hasCosts = Number.isFinite(fund.regularExpenseRatio) && Number.isFinite(fund.expenseRatio);
   const regCagr = hasCosts ? cagr - (fund.regularExpenseRatio - fund.expenseRatio) : NaN;
-  const years = STATE.calc.years;
-
-  let totalInvested = 0;
-  let directCorpus = 0;
-  let regularCorpus = 0;
-
-  if (STATE.calc.mode === "sip") {
-    const periodsPerYear = { daily: 365, weekly: 52, monthly: 12 }[STATE.calc.frequency] || 12;
-    const rateDirect = Math.pow(1 + cagr / 100, 1 / periodsPerYear) - 1;
-    const rateReg = Math.pow(1 + regCagr / 100, 1 / periodsPerYear) - 1;
-    let currentSip = STATE.calc.monthlyAmount * 12 / periodsPerYear;
-    for (let y = 1; y <= years; y++) {
-      for (let period = 1; period <= periodsPerYear; period++) {
-        totalInvested += currentSip;
-        directCorpus = (directCorpus + currentSip) * (1 + rateDirect);
-        regularCorpus = (regularCorpus + currentSip) * (1 + rateReg);
-      }
-      currentSip = currentSip * (1 + STATE.calc.stepUpPercent / 100);
-    }
-  } else {
-    totalInvested = STATE.calc.lumpsumAmount;
-    directCorpus = totalInvested * Math.pow(1 + cagr / 100, years);
-    regularCorpus = totalInvested * Math.pow(1 + regCagr / 100, years);
+  const periods = {daily: 365, weekly: 52, monthly: 12}[STATE.calc.frequency] || 12;
+  const params = {years: STATE.calc.years, amount: STATE.calc.mode === "sip" ? STATE.calc.monthlyAmount * 12 / periods : STATE.calc.lumpsumAmount, periods, stepUp: STATE.calc.stepUpPercent, mode: STATE.calc.mode};
+  const direct = projectInvestment({...params, rate: cagr});
+  const regular = projectInvestment({...params, rate: regCagr});
+  if (!direct) {
+    ["calcInvestedVal", "calcGainsVal", "calcTotalVal", "calcDirectSaved", "calcPostTaxVal"].forEach(id => {const el = document.getElementById(id); if (el) el.textContent = "—";});
+    document.getElementById("calcFundCagrBadge").textContent = "Invalid investment inputs";
+    return;
   }
+  const totalInvested = direct.invested, directCorpus = direct.corpus, regularCorpus = regular?.corpus ?? NaN;
 
   const totalGains = directCorpus - totalInvested;
   // Tax outcomes depend on current law, scheme type, holding period, and investor circumstances.
@@ -1210,11 +1192,12 @@ window.loadFundHistory = async function(fundId) {
     const history = Array.isArray(payload.data) ? payload.data : [];
     if (!history.length) throw new Error("No NAV history is available for this scheme yet.");
     const latest = Number.parseFloat(history[0].nav);
-    if (Number.isFinite(latest)) fund.nav = +latest.toFixed(4);
+    if (!Number.isFinite(latest) || latest <= 0) throw new Error("Invalid NAV");
+    fund.nav = +latest.toFixed(4);
     fund.navDate = history[0].date || fund.navDate;
     for (const years of [1, 3, 5, 10]) {
       const value = computeCagrFromNavHistory(history, years);
-      if (value !== null) fund.returns[`y${years}`] = value;
+      fund.returns[`y${years}`] = value;
     }
     if (navHistoryDb) await saveNavHistory(fund.amfiCode, fund.name, history);
     renderFundsTable();
@@ -1240,7 +1223,7 @@ window.openFundModal = function(fundId) {
   }
   if (fund.dataStatus) {
     const returns = ["y1", "y3", "y5", "y10"].map((key, i) => `<div class="modal-cagr-card"><div class="cagr-lbl">${["1 Year", "3 Year", "5 Year", "10 Year"][i]}</div><div class="cagr-val">${displayMetric(fund.returns?.[key], 1, "%")}</div></div>`).join("");
-    content.innerHTML = `<div class="modal-header-row"><div><span class="badge-cat">${escapeHtml(fund.category)} • ${escapeHtml(fund.plan)}</span><h2 class="modal-scheme-title">${escapeHtml(fund.name)}</h2><div class="modal-scheme-sub">${escapeHtml(fund.amc)} • AMFI scheme ${fund.amfiCode}</div></div><button class="btn" onclick="closeFundModal()">✕</button></div><section class="modal-hero-nav-card"><div><div>Latest NAV</div><strong>₹${displayMetric(fund.nav, 4)}</strong><div>${fund.navDate || "Syncing NAV"}</div></div><div><div>Risk</div><strong>Check the scheme’s current riskometer</strong></div></section><h3>Trailing returns</h3><div class="modal-cagr-grid">${returns}</div><p class="home-data-note">${fund.returns?.y1 != null || fund.returns?.y3 != null || fund.returns?.y5 != null ? "Returns are calculated from the available NAV history." : "Historical returns, expense ratios, AUM, holdings, manager, and benchmark-relative risk metrics are not included until verified. Refer to the fund house’s latest scheme documents."} Current NAV is from the AMFI catalog. Figures can change.</p><div class="modal-action-row"><button id="load-history-${fund.id}" class="btn" onclick="loadFundHistory('${fund.id}')">${fund.returns?.y1 != null || fund.returns?.y3 != null || fund.returns?.y5 != null ? "Refresh NAV history" : "Load NAV history"}</button><button class="compare-toggle-btn ${STATE.compareIds.includes(fund.id) ? "added" : ""}" onclick="toggleCompare('${fund.id}')">${STATE.compareIds.includes(fund.id) ? "✓ Comparing" : "+ Compare"}</button></div>`;
+    content.innerHTML = `<div class="modal-header-row"><div><span class="badge-cat">${escapeHtml(fund.category)} • ${escapeHtml(fund.plan)}</span><h2 class="modal-scheme-title">${escapeHtml(fund.name)}</h2><div class="modal-scheme-sub">${escapeHtml(fund.amc)} • AMFI scheme ${fund.amfiCode}</div></div><button class="btn" onclick="closeFundModal()">✕</button></div><section class="modal-hero-nav-card"><div><div>Latest NAV</div><strong>₹${displayMetric(fund.nav, 4)}</strong><div>${escapeHtml(fund.navDate || "Syncing NAV")}</div></div><div><div>Risk</div><strong>Check the scheme’s current riskometer</strong></div></section><h3>Trailing returns</h3><div class="modal-cagr-grid">${returns}</div><p class="home-data-note">${fund.returns?.y1 != null || fund.returns?.y3 != null || fund.returns?.y5 != null ? "Returns are calculated from the available NAV history." : "Historical returns, expense ratios, AUM, holdings, manager, and benchmark-relative risk metrics are not included until verified. Refer to the fund house’s latest scheme documents."} Current NAV is from the AMFI catalog. Figures can change.</p><div class="modal-action-row"><button id="load-history-${fund.id}" class="btn" onclick="loadFundHistory('${fund.id}')">${fund.returns?.y1 != null || fund.returns?.y3 != null || fund.returns?.y5 != null ? "Refresh NAV history" : "Load NAV history"}</button><button class="compare-toggle-btn ${STATE.compareIds.includes(fund.id) ? "added" : ""}" onclick="toggleCompare('${fund.id}')">${STATE.compareIds.includes(fund.id) ? "✓ Comparing" : "+ Compare"}</button></div>`;
     modal.classList.add("active");
     return;
   }
@@ -1364,15 +1347,15 @@ window.openFundModal = function(fundId) {
 
     <div class="modal-cagr-grid">
       ${horizons.map(h => {
-        const out = +(h.fundRet - h.bmarkRet).toFixed(1);
+        const out = Number.isFinite(h.fundRet) && Number.isFinite(h.bmarkRet) ? +(h.fundRet - h.bmarkRet).toFixed(1) : null;
         const isPos = out >= 0;
         return `
           <div class="modal-cagr-card">
             <div class="cagr-lbl">${h.label}</div>
-            <div class="cagr-val">${h.fundRet.toFixed(1)}%</div>
-            <div class="cagr-bmark">Benchmark: ${h.bmarkRet.toFixed(1)}%</div>
+            <div class="cagr-val">${displayMetric(h.fundRet, 1, "%")}</div>
+            <div class="cagr-bmark">Benchmark: ${displayMetric(h.bmarkRet, 1, "%")}</div>
             <div class="cagr-alpha" style="background:${isPos ? 'var(--accent-emerald-bg)' : 'var(--accent-rose-bg)'}; color:${isPos ? 'var(--accent-emerald)' : 'var(--accent-rose)'}; border:1px solid ${isPos ? 'rgba(16,185,129,0.3)' : 'rgba(244,63,94,0.3)'};">
-              ${isPos ? '+' : ''}${out}% Alpha ${isPos ? '🚀' : '🔻'}
+              ${out === null ? 'Unavailable' : `${isPos ? '+' : ''}${out}% Alpha`}
             </div>
           </div>
         `;
@@ -2409,11 +2392,11 @@ window.addEventListener("pageshow", event => {
 // AUTOMATIC DAY-TO-DAY AMFI NAV & CAGR ENGINE (https://api.mfapi.in)
 // ============================================================================
 
-function parseAmfiDateString(ddmmyyyy) {
-  if (!ddmmyyyy) return null;
-  const parts = ddmmyyyy.split("-");
-  if (parts.length !== 3) return null;
-  return new Date(parseInt(parts[2], 10), parseInt(parts[1], 10) - 1, parseInt(parts[0], 10));
+function parseAmfiDateString(value) {
+  if (typeof value !== "string" || !/^\d{1,2}-\d{1,2}-\d{4}$/.test(value)) return null;
+  const [day, month, year] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? date : null;
 }
 
 function computeCagrFromNavHistory(navArray, targetYears) {
@@ -3435,7 +3418,7 @@ window.viewAmfiSchemeDetails = async function(schemeCode) {
               ${changeSign}${dayChange}%
             </span>
           </div>
-          <div style="font-size:0.74rem; color:var(--text-muted); margin-top:2px;">NAV Date: ${navList[0].date}</div>
+          <div style="font-size:0.74rem; color:var(--text-muted); margin-top:2px;">NAV Date: ${escapeHtml(navList[0].date)}</div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button class="btn btn-primary" onclick="importAmfiSchemeToScreener(${schemeCode}); closeAmfiSchemeModal();">
@@ -3489,7 +3472,7 @@ window.viewAmfiSchemeDetails = async function(schemeCode) {
                 const col = pct >= 0 ? "var(--accent-emerald)" : "var(--accent-rose)";
                 return `
                   <tr>
-                    <td>${row.date}</td>
+                    <td>${escapeHtml(row.date)}</td>
                     <td style="font-weight:700;">₹${curr.toFixed(4)}</td>
                     <td style="color:${col}; font-weight:600;">${sign}${pct}%</td>
                   </tr>
