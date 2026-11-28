@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Source+Serif+4:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=separate-pages-20261014" />
+  <link rel="stylesheet" href="css/research.css?v=2" />
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -351,6 +352,16 @@
       <div class="section-header">
         <div><span class="home-eyebrow">SCHEME LOOKUP</span><h2 id="fundDetailsTitle" class="section-title">Fund details</h2><p class="section-subtitle">Search schemes in the current dataset. Open a result to see the available performance, fee, risk, holdings, and NAV fields.</p></div>
       </div>
+      <div class="research-panel" id="dataQualityPanel" aria-labelledby="qualityTitle">
+  <div class="research-head"><div><span class="research-kicker">DATA INTEGRITY</span><h3 id="qualityTitle">Research coverage</h3><p>Bundled figures are snapshots, not independently verified current disclosures.</p></div><a class="btn" href="https://www.amfiindia.com/" target="_blank" rel="noopener noreferrer">AMFI source ↗</a></div>
+  <div class="research-grid" id="qualityMetrics" aria-live="polite"></div>
+</div>
+<div class="research-panel" id="advancedResearch" aria-labelledby="advancedTitle">
+  <div class="research-head"><div><span class="research-kicker">ADVANCED ANALYTICS</span><h3 id="advancedTitle">Historical risk &amp; return lab</h3><p>Analyze declared NAV history for a specific scheme. No estimated missing data.</p></div></div>
+  <form id="researchForm" class="research-controls"><label>AMFI scheme code<input class="search-input" id="researchCode" inputmode="numeric" pattern="[0-9]{1,12}" required placeholder="e.g. 122639"></label><label>Risk-free annual rate (%)<input class="search-input" id="researchRiskFree" type="number" min="0" max="30" step="0.1" value="6" required></label><button class="btn btn-primary" type="submit">Analyze history</button></form>
+  <p id="researchStatus" role="status">Choose a scheme code to begin.</p><div id="researchMetrics" class="research-grid"></div><div id="researchRolling" class="research-rolling"></div>
+  <p class="research-note">Metrics use NAV observations, not investor cash flows. Risk-free rate is a user assumption. Past returns do not predict future results.</p>
+</div>
       <label class="detail-search-label" for="detailFundSearch">Find a mutual fund scheme</label>
       <input id="detailFundSearch" class="search-input detail-search-input" type="search" autocomplete="off" placeholder="Search scheme, fund house, or category…" aria-label="Search fund details" />
       <div id="fundDetailsResults" class="fund-details-results" aria-live="polite"></div>
@@ -1295,6 +1306,10 @@
 
   <script src="data.js?v=separate-pages-20261014"></script>
   <script src="amc-aum.js?v=separate-pages-20261014"></script>
-  <script src="app.js?v=separate-pages-20261014"></script>
+  <script src="js/format.js?v=2"></script>
+  <script src="js/finance.js?v=2"></script>
+  <script src="js/api.js?v=2"></script>
+  <script src="app.js?v=2"></script>
+  <script src="js/research.js?v=2"></script>
 </body>
 </html>
